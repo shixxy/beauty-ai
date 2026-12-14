@@ -1,0 +1,15 @@
+import type { Product } from "./types";
+export const demoProducts: Product[] = [
+  {id:"demo-01",brand:"ANUA",name:"Heartleaf 77% Soothing Toner",country:"韓國",category:"化妝水",price_twd:459,original_price:"₩18,000",volume_ml:250,ingredients:["魚腥草萃取","甘油","甜菜鹼"],tags:["舒緩","保濕","敏感肌"],description:"以魚腥草萃取為特色，主打日常保濕與舒緩肌膚。"},
+  {id:"demo-02",brand:"COSRX",name:"Advanced Snail 96 Mucin Essence",country:"韓國",category:"精華液",price_twd:529,original_price:"₩21,000",volume_ml:100,ingredients:["蝸牛分泌物濾液","玻尿酸鈉","泛醇"],tags:["保濕","修護","乾燥肌"],description:"以蝸牛分泌物濾液為特色，主打保濕及潤澤保養。"},
+  {id:"demo-03",brand:"SKIN1004",name:"Madagascar Centella Ampoule",country:"韓國",category:"精華液",price_twd:399,original_price:"₩16,000",volume_ml:55,ingredients:["積雪草萃取","甘油","丁二醇"],tags:["舒緩","保濕","敏感肌"],description:"以積雪草萃取為主要特色，著重日常舒緩保養。"},
+  {id:"demo-04",brand:"Beauty of Joseon",name:"Glow Deep Serum: Rice + Alpha-Arbutin",country:"韓國",category:"精華液",price_twd:429,original_price:"₩17,000",volume_ml:30,ingredients:["米糠水","α-熊果素","甘油"],tags:["提亮","膚色保養","暗沉肌"],description:"結合米糠水與α-熊果素，主打膚色與光澤保養。"},
+  {id:"demo-05",brand:"CeraVe",name:"Moisturizing Cream",country:"美國",category:"乳霜",price_twd:599,original_price:"US$18.99",volume_ml:340,ingredients:["神經醯胺","玻尿酸","甘油"],tags:["保濕","修護","乾燥肌"],description:"含神經醯胺與玻尿酸，主打日常保濕及肌膚屏障保養。"},
+  {id:"demo-06",brand:"The Ordinary",name:"Niacinamide 10% + Zinc 1%",country:"加拿大",category:"精華液",price_twd:299,original_price:"US$6.00",volume_ml:30,ingredients:["菸鹼醯胺","鋅 PCA","甘油"],tags:["油性肌","毛孔保養","膚色保養"],description:"含菸鹼醯胺與鋅 PCA，主打油脂及膚況管理。"},
+  {id:"demo-07",brand:"Torriden",name:"DIVE-IN Low Molecular Hyaluronic Acid Serum",country:"韓國",category:"精華液",price_twd:489,original_price:"₩19,000",volume_ml:50,ingredients:["多重玻尿酸","泛醇","尿囊素"],tags:["保濕","乾燥肌"],description:"以多重玻尿酸為特色，提供日常補水保養。"},
+  {id:"demo-08",brand:"Round Lab",name:"1025 Dokdo Cleanser",country:"韓國",category:"潔面",price_twd:299,original_price:"₩12,000",volume_ml:150,ingredients:["甘油","海水礦物質","胺基酸界面活性劑"],tags:["清潔","保濕","日常保養"],description:"溫和清潔取向的日常潔面產品。"},
+  {id:"demo-09",brand:"Laneige",name:"Water Bank Blue Hyaluronic Cream",country:"韓國",category:"乳霜",price_twd:1090,original_price:"₩43,000",volume_ml:50,ingredients:["玻尿酸","角鯊烷","甘油"],tags:["保濕","乾燥肌"],description:"以玻尿酸保濕配方為特色，提供滋潤型保養。"},
+  {id:"demo-10",brand:"La Roche-Posay",name:"Cicaplast Baume B5+",country:"法國",category:"乳霜",price_twd:520,original_price:"€14.90",volume_ml:40,ingredients:["泛醇","乳木果油","積雪草苷"],tags:["修護","保濕","乾燥肌"],description:"含泛醇等保養成分，主打滋潤及肌膚屏障保養。"},
+  {id:"demo-11",brand:"Paula's Choice",name:"Skin Perfecting 2% BHA Liquid",country:"美國",category:"化妝水",price_twd:1090,original_price:"US$35.00",volume_ml:118,ingredients:["水楊酸","綠茶萃取","丁二醇"],tags:["角質調理","油性肌","毛孔保養"],description:"含水楊酸的角質調理產品，使用頻率應依產品標示及個人耐受度調整。"},
+  {id:"demo-12",brand:"Isntree",name:"Hyaluronic Acid Watery Sun Gel",country:"韓國",category:"防曬",price_twd:429,original_price:"₩17,000",volume_ml:50,ingredients:["化學性紫外線過濾劑","玻尿酸","菸鹼醯胺"],tags:["防曬","保濕","日常保養"],description:"日常防曬產品，實際防護力與使用方式請以包裝標示為準。"}
+];
