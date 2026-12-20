@@ -4,8 +4,7 @@ import { demoProducts } from "./data";
 import { callBeautyAI, hasSupabase, supabase } from "./lib";
 import type { Product, AIResult } from "./types";
 import ScreenshotAnalysis from "./ScreenshotAnalysis";
-type Tab = "home" | "scan" | "compare" | "recommend" | "saved";
-const money = (n:number) => `NT$${n.toLocaleString("zh-TW")}`;
+import UrlAnalysis from "./UrlAnalysis";type Tab = "home" | "scan" | "url" | "compare" | "recommend" | "saved";const money = (n:number) => `NT$${n.toLocaleString("zh-TW")}`;
 
 export default function App() {
   const [products,setProducts] = useState<Product[]>(demoProducts);
@@ -240,14 +239,14 @@ export default function App() {
       </header>
 
       <nav className="nav-tabs">
-        {(["home","scan","compare","recommend","saved"] as Tab[]).map((t,i)=>
+        {(["home","scan","url","compare","recommend","saved"]as Tab[]).map((t,i)=>
           <button key={t}
             className={tab===t&&!selected?"active":""}
             onClick={()=>{
               setTab(t);
               setSelected(null);
             }}>
-            {["探索商品","AI 截圖辨識","商品比較","AI 推薦","我的收藏"][i]}
+            {["探索商品","AI 截圖辨識","AI 網址辨識","商品比較","AI 推薦","我的收藏"][i]}
             {t==="compare"&&compared.length>0
               ? ` ${compared.length}`
               : ""}
@@ -495,6 +494,8 @@ export default function App() {
 
             {tab==="scan" && <ScreenshotAnalysis />}
 
+
+{tab==="url" && <UrlAnalysis onScreenshot={()=>setTab("scan")} />}
 {tab==="compare"&&
               <section className="section">
 
