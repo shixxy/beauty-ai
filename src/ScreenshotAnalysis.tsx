@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { ExternalCompareButton } from "./CrossSourceCompare";import { useEffect, useState } from "react";
 import {
   Camera,
   Sparkles,
@@ -478,6 +478,10 @@ export default function ScreenshotAnalysis() {
                   <h4>尚缺少的資訊</h4>
                   <TextList value={p.missing_information} />
 
+<ExternalCompareButton
+  product={p}
+  source="screenshot"
+/>
                   <button
                     className={isSelected ? "primary" : "secondary"}
                     disabled={compareLoading}
