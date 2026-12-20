@@ -1,4 +1,4 @@
-import CurrencyEstimate from "./CurrencyEstimate";import { useState } from "react";
+import { ExternalCompareButton } from "./CrossSourceCompare";import CurrencyEstimate from "./CurrencyEstimate";import { useState } from "react";
 import {
   Globe,
   Link2,
@@ -294,8 +294,13 @@ export default function UrlAnalysis({
 
               </div>
 
-              <h3>商品價格</h3>
+              <ExternalCompareButton
+  product={product}
+  source="url"
+  sourceUrl={source}
+/>
 
+<h3>商品價格</h3>
               <p>原價：{text(product.original_price) || "未提供"}</p>
 
               <p className="price">
