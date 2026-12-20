@@ -3,9 +3,8 @@ import { Search, Sparkles, Heart, Scale, ArrowLeft, Check, Droplets, Database, G
 import { demoProducts } from "./data";
 import { callBeautyAI, hasSupabase, supabase } from "./lib";
 import type { Product, AIResult } from "./types";
-
-type Tab = "home" | "compare" | "recommend" | "saved";
-
+import ScreenshotAnalysis from "./ScreenshotAnalysis";
+type Tab = "home" | "scan" | "compare" | "recommend" | "saved";
 const money = (n:number) => `NT$${n.toLocaleString("zh-TW")}`;
 
 export default function App() {
@@ -241,14 +240,14 @@ export default function App() {
       </header>
 
       <nav className="nav-tabs">
-        {(["home","compare","recommend","saved"] as Tab[]).map((t,i)=>
+        {(["home","scan","compare","recommend","saved"] as Tab[]).map((t,i)=>
           <button key={t}
             className={tab===t&&!selected?"active":""}
             onClick={()=>{
               setTab(t);
               setSelected(null);
             }}>
-            {["探索商品","商品比較","AI 推薦","我的收藏"][i]}
+            {["探索商品","AI 截圖辨識","商品比較","AI 推薦","我的收藏"][i]}
             {t==="compare"&&compared.length>0
               ? ` ${compared.length}`
               : ""}
@@ -494,7 +493,9 @@ export default function App() {
               </>
             }
 
-            {tab==="compare"&&
+            {tab==="scan" && <ScreenshotAnalysis />}
+
+{tab==="compare"&&
               <section className="section">
 
                 <span className="eyebrow">COMPARE</span>
