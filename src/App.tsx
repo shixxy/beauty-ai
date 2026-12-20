@@ -239,19 +239,23 @@ export default function App() {
       </header>
 
       <nav className="nav-tabs">
-        {(["home","scan","url","compare","recommend","saved"]as Tab[]).map((t,i)=>
-          <button key={t}
-            className={tab===t&&!selected?"active":""}
-            onClick={()=>{
-              setTab(t);
-              setSelected(null);
-            }}>
-            {["探索商品","AI 截圖辨識","AI 網址辨識","商品比較","AI 推薦","我的收藏"][i]}
-            t==="compare"&&(compared.length+externalItems.length)>0              ? ` ${compared.length+externalItems.length}
-              : ""}
-          </button>
-        )}
-      </nav>
+  {(["home","scan","url","compare","recommend","saved"] as Tab[]).map((t,i)=>
+    <button
+      key={t}
+      className={tab===t&&!selected?"active":""}
+      onClick={()=>{
+        setTab(t);
+        setSelected(null);
+      }}
+    >
+      {["探索商品","AI 截圖辨識","AI 網址辨識","商品比較","AI 推薦","我的收藏"][i]}
+
+      {t==="compare" && (compared.length+externalItems.length)>0
+        ? " " + (compared.length+externalItems.length)
+        : ""}
+    </button>
+  )}
+</nav>
 
       <main>
         {selected ? (
