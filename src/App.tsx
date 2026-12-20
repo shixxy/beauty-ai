@@ -952,47 +952,4 @@ function Empty({text}:{text:string}) {
     </div>
   );
 }
- { useEffect, useMemo, useState } from "react";
-import { Search, Sparkles, Heart, Scale, ArrowLeft, Check, Droplets, Database, Globe, Loader2, AlertCircle, WandSparkles } from "lucide-react";
-import { demoProducts } from "./data";
-import { callBeautyAI, hasSupabase, supabase } from "./lib";
-import type { Product, AIResult } from "./types";
-
-type Tab = "home" | "compare" | "recommend" | "saved";
-const money = (n:number) => `NT$${n.toLocaleString("zh-TW")}`;
-export default function App() {
-  const [products,setProducts] = useState<Product[]>(demoProducts);
-  const [tab,setTab] = useState<Tab>("home");
-  const [query,setQuery] = useState("");
-  const [category,setCategory] = useState("全部");
-  const [selected,setSelected] = useState<Product|null>(null);
-  const [compare,setCompare] = useState<string[]>(["demo-01","demo-03"]);
-  const [saved,setSaved] = useState<string[]>([]);
-  const [skin,setSkin] = useState("不確定");
-  const [special,setSpecial] = useState("無特殊需求");
-  const [extra,setExtra] = useState("");
-  const [recLoading,setRecLoading] = useState(false);
-  const [recError,setRecError] = useState("");
-  const [recResult,setRecResult] = useState<{intro:string; recommendations:{product_id:string;reason:string;caveat:string}[];disclaimer:string}|null>(null);
-  const [goal,setGoal] = useState("保濕");
-  const [budget,setBudget] = useState("不限");
-  const [ai,setAi] = useState<AIResult|null>(null);
-  const [aiLoading,setAiLoading] = useState(false);
-  const [aiError,setAiError] = useState("");
-  const [status,setStatus] = useState(hasSupabase ? "已設定 Supabase 連線資訊" : "展示模式：尚未設定 Supabase");
-  const [importText,setImportText] = useState("");
-
-  useEffect(()=> {
-    if (!supabase) return;
-    supabase.from("products").select("*").order("brand").then(({data,error})=>{
-      if (error) { setStatus("Supabase 讀取失敗，使用內建示範資料"); return; }
-      if (data?.length) { setProducts(data as Product[]); setStatus(`已從 Supabase 載入 ${data.length} 項商品`); }
-    });
-  },[]);
-
-  const filtered = useMemo(()=>products.filter(p=>
-    (category==="全部" || p.category===category) &&
-    `${p.brand} ${p.name} ${p.country} ${p.ingredients.join(" ")}`.toLowerCase().includes(query.toLowerCase())
-  ),[products,category,query]);
-  const compared = products.filter(p=>compare.includes(p.id));
-  const candidates = products.filter(p=>p.price_twd>0 && (budget==="不限" || (budget==="500 以下" && p.price_twd<=500) || (budget==="500–1,000" && p.price_twd>500 && p.price_twd<=1000) || (budget==="1,000–2,000" && p.price_twd>1000 && p.price_twd<=2000) || (budget==="2,000 以上" && p.price_twd>2000)));
+ 
