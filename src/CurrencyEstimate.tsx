@@ -42,7 +42,7 @@ function validRates(value: unknown): value is RateData {
   );
 }
 
-async function getRates(): Promise<RateData> {
+export async function getRates()： Promise<RateData> {
 
   try {
 
@@ -110,7 +110,7 @@ async function getRates(): Promise<RateData> {
   return pending;
 }
 
-function readPrice(value: unknown, currency: string) {
+export function readPrice(: unknown, currency: string) {
 
   if (typeof value !== "string") return "";
 
