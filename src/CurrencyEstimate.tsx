@@ -42,8 +42,8 @@ function validRates(value: unknown): value is RateData {
   );
 }
 
-export async function getRates()： Promise<RateData> {
-
+export async function getRates(): Promise<RateData> {
+  
   try {
 
     const cached = JSON.parse(
@@ -110,8 +110,7 @@ export async function getRates()： Promise<RateData> {
   return pending;
 }
 
-export function readPrice(: unknown, currency: string) {
-
+export function readPrice(value: unknown, currency: string) {
   if (typeof value !== "string") return "";
 
   const option = currencies.find(x => x.code === currency);
