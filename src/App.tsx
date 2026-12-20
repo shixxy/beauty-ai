@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import CrossSourceCompare, { useExternalCompare } from "./CrossSourceCompare";import { useEffect, useMemo, useState } from "react";
 import { Search, Sparkles, Heart, Scale, ArrowLeft, Check, Droplets, Database, Globe, Loader2, AlertCircle, WandSparkles } from "lucide-react";
 import { demoProducts } from "./data";
 import { callBeautyAI, hasSupabase, supabase } from "./lib";
@@ -7,7 +7,7 @@ import ScreenshotAnalysis from "./ScreenshotAnalysis";
 import UrlAnalysis from "./UrlAnalysis";type Tab = "home" | "scan" | "url" | "compare" | "recommend" | "saved";const money = (n:number) => `NT$${n.toLocaleString("zh-TW")}`;
 
 export default function App() {
-  const [products,setProducts] = useState<Product[]>(demoProducts);
+  const externalItems = useExternalCompare();  const [products,setProducts] = useState<Product[]>(demoProducts);
   const [tab,setTab] = useState<Tab>("home");
   const [query,setQuery] = useState("");
   const [category,setCategory] = useState("全部");
@@ -247,8 +247,7 @@ export default function App() {
               setSelected(null);
             }}>
             {["探索商品","AI 截圖辨識","AI 網址辨識","商品比較","AI 推薦","我的收藏"][i]}
-            {t==="compare"&&compared.length>0
-              ? ` ${compared.length}`
+            t==="compare"&&(compared.length+externalItems.length)>0              ? ` ${compared.length+externalItems.length}
               : ""}
           </button>
         )}
@@ -496,8 +495,20 @@ export default function App() {
 
 
 {tab==="url" && <UrlAnalysis onScreenshot={()=>setTab("scan")} />}
-{tab==="compare"&&
-              <section className="section">
+{tab==="compare" && externalItems.length>0 && (
+  <CrossSourceCompare
+    key={JSON.stringify([
+      compared.map(p=>p.id),
+      externalItems.map(p=>p.id)
+    ])}
+    databaseProducts={compared}
+    onRemoveDatabase={id=>
+      setCompare(old=>old.filter(x=>x!==id))
+    }
+  />
+)}
+
+{tab==="compare"&&externalItems.length===0&&              <section className="section">
 
                 <span className="eyebrow">COMPARE</span>
                 <h2>商品比較</h2>
