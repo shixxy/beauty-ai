@@ -403,7 +403,42 @@ export default function App() {
                     <p>
                       跨國商品資訊一站整理，從成分理解到價格比較，找到適合自己的保養品。
                     </p>
-                    <div className="hero-foot">
+                    <div
+  className="action-row"
+  style={{
+    display: "flex",
+    flexWrap: "wrap",
+    gap: 10,
+    marginTop: 20,
+    marginBottom: 20
+  }}
+>
+  <button
+    className="primary"
+    onClick={()=>setTab("scan")}
+  >
+    <Sparkles size={18}/>
+    上傳商品截圖
+  </button>
+
+  <button
+    className="secondary"
+    onClick={()=>setTab("url")}
+  >
+    <Globe size={18}/>
+    貼上商品網址
+  </button>
+
+  <button
+    className="secondary"
+    onClick={()=>setTab("recommend")}
+  >
+    <Heart size={18}/>
+    尋找適合我的保養品
+  </button>
+</div>
+
+<div className="hero-foot">
                       <Globe size={15}/>
                       KOREA · USA · CANADA · FRANCE
                     </div>
