@@ -1,4 +1,4 @@
-import { useState } from "react";
+import CurrencyEstimate from "./CurrencyEstimate";import { useState } from "react";
 import {
   Globe,
   Link2,
@@ -306,8 +306,9 @@ export default function UrlAnalysis({
                 幣別：{text(product.currency) || "未確認"}
               </p>
 
-              <h3>容量與規格</h3>
+              <CurrencyEstimate product={product} />
 
+<h3>容量與規格</h3>
               <p>
                 {typeof product.size === "number"
                   ? `${product.size} ${text(product.size_unit) || "單位未提供"}`
