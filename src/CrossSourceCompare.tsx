@@ -14,6 +14,7 @@ import {
 import { callBeautyAI, hasSupabase } from "./lib";
 import { getRates, readPrice } from "./CurrencyEstimate";
 import type { Product } from "./types";
+import { getProductSize, isCatalogSnapshot, normalizeSizeUnit } from "./types";
 
 type Data = Record<string, unknown>;
 
@@ -31,6 +32,10 @@ type Item = {
   currency: string;
   size: number | null;
   size_unit: string;
+  size_label?: string;
+  catalog_status?: string;
+  source_label?: string;
+  price_basis?: string;
   description: string;
   ingredients: string[];
   features: string[];
@@ -78,15 +83,7 @@ const money = (n: number) =>
   })}`;
 
 function normalizeUnit(value: string) {
-
-  const unit = value.trim().toLowerCase();
-
-  if (["ml", "毫升"].includes(unit)) return "ml";
-  if (["g", "克"].includes(unit)) return "g";
-  if (["片", "pad", "pads"].includes(unit)) return "片";
-  if (["個", "pcs", "pc", "ea"].includes(unit)) return "個";
-
-  return value;
+  return normalizeSizeUnit(value) ?? value;
 }
 
 function safeUrl(value: string) {
@@ -203,29 +200,40 @@ function makeExternalItem(
 }
 
 function fromDatabase(p: Product): Item {
-
-  const amount = positive(p.price_twd);
-  const size = positive(p.volume_ml);
-
+  const snapshot = isCatalogSnapshot(p);
+  const spec = getProductSize(p);
+  const originalAmount = positive(p.price_amount);
+  const originalCurrency = text(p.price_currency).toUpperCase();
+  const useOriginal = snapshot && originalAmount !== null && /^[A-Z]{3}$/.test(originalCurrency);
+  const amount = useOriginal ? originalAmount : positive(p.price_twd);
+  const originalLabel = text(p.original_price);
   return {
     id: `database-${p.id}`,
+    // Keep the source_type supported by the existing Edge Function.
+    // Additional metadata distinguishes sourced snapshots from demo values.
     source_type: "database_demo",
+    source_label: snapshot ? "OLIVE YOUNG 商品參考資料" : "示範／待核對商品",
+    catalog_status: snapshot ? "source_snapshot" : "unverified",
+    price_basis: useOriginal ? "官網索引參考價，使用查得參考匯率重新估算" : "資料庫示範或固定匯率估算價",
     brand: p.brand,
     name: p.name,
     original_name: p.name,
     category: p.category,
-    price_label: amount !== null
-      ? money(amount)
-      : "",
+    price_label: originalLabel || (amount !== null ? money(amount) : ""),
     price_amount: amount,
-    currency: "TWD",
-    size,
-    size_unit: "ml",
+    currency: useOriginal ? originalCurrency : "TWD",
+    size: spec.value,
+    size_unit: spec.unit ?? "",
+    size_label: spec.label,
     description: p.description,
     ingredients: list(p.ingredients),
     features: list(p.tags),
-    missing_information: [],
-    source_url: ""
+    missing_information: [
+      ...(amount === null ? ["價格"] : []),
+      ...(spec.value === null || !spec.unit ? ["可比較規格"] : []),
+      ...(!p.ingredients.length ? ["成分"] : [])
+    ],
+    source_url: safeUrl(text(p.source_url))
   };
 }
 
@@ -401,6 +409,7 @@ export default function CrossSourceCompare({
 
     return {
       ...p,
+      comparison_rule: "單位價格僅能在同類別、同規格單位且價格基礎可比時排名；不同單位不可直接比較。所有價格均為參考。",
       reference_price_twd: referencePrice,
       reference_unit_price_twd: unitPrice,
       rate_updated_at: rates && p.currency !== "TWD"
@@ -456,7 +465,7 @@ export default function CrossSourceCompare({
 
       const data = await callBeautyAI(
         "compare_cross_source_products",
-        { products }
+        { products, preferences: { instruction: "請嚴格遵守每項商品的 comparison_rule。區分原價、參考估算與示範價格。不比較不同規格單位的單價排名，未知規格不可捏造。" } }
       );
 
       if (!isRecord(data) || !text(data.overview)) {
@@ -487,11 +496,10 @@ export default function CrossSourceCompare({
         CROSS-SOURCE COMPARISON
       </span>
 
-      <h2>跨來源商品比較</h2>
+      <h2>{external.length ? "跨來源商品比較" : "商品比較"}</h2>
 
       <p className="muted">
-        整合資料庫、商品截圖及商品網址，
-        比較不同來源的價格、規格與成分。
+        比較商品價格、規格與成分。不同商品類別、計價單位或價格來源不直接判定單價高低。
       </p>
 
       <p>
@@ -512,7 +520,7 @@ export default function CrossSourceCompare({
 
             <div className="tag-row">
               <span className="tag">
-                {sourceLabels[p.source_type]}
+                {p.source_label || sourceLabels[p.source_type]}
               </span>
             </div>
 
@@ -539,9 +547,9 @@ export default function CrossSourceCompare({
             <h4>容量與規格</h4>
 
             <p>
-              {p.size !== null
+              {p.size_label || (p.size !== null
                 ? `${p.size} ${p.size_unit || "單位未提供"}`
-                : "未提供"}
+                : "未提供")}
             </p>
 
             <h4>商品單位價格</h4>
@@ -574,7 +582,8 @@ export default function CrossSourceCompare({
 
             {p.source_type === "database_demo" && (
               <p className="hint">
-                此為示範價格，非即時平台報價。
+                {p.price_basis || "價格僅供參考，非即時平台報價。"}
+                {p.catalog_status === "source_snapshot" && "；與探索頁固定匯率估算可能不同。"}
               </p>
             )}
 

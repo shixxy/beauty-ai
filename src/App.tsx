@@ -1,16 +1,24 @@
-import CrossSourceCompare, { useExternalCompare } from "./CrossSourceCompare";import { useEffect, useMemo, useState } from "react";
+import CrossSourceCompare, { useExternalCompare } from "./CrossSourceCompare";
+import { useEffect, useMemo, useState } from "react";
 import { Search, Sparkles, Heart, Scale, ArrowLeft, Check, Droplets, Database, Globe, Loader2, AlertCircle, WandSparkles } from "lucide-react";
 import { demoProducts } from "./data";
 import { callBeautyAI, hasSupabase, supabase } from "./lib";
 import type { Product, AIResult } from "./types";
 import ScreenshotAnalysis from "./ScreenshotAnalysis";
-import UrlAnalysis from "./UrlAnalysis";type Tab = "home" | "scan" | "url" | "compare" | "recommend" | "saved";const money = (n:number) => `NT$${n.toLocaleString("zh-TW")}`;
+import UrlAnalysis from "./UrlAnalysis";
+import {
+  getProductSize, productPriceLabel, productPriceBasis, productUnitPriceLabel,
+  getUnitPrice, comparableUnitPrices, isCatalogSnapshot, safeHttpsUrl
+} from "./types";
+type Tab = "home" | "scan" | "url" | "compare" | "recommend" | "saved";
+const PAGE_SIZE = 18;
 
 export default function App() {
   const externalItems = useExternalCompare();  const [products,setProducts] = useState<Product[]>(demoProducts);
   const [tab,setTab] = useState<Tab>("home");
   const [query,setQuery] = useState("");
   const [category,setCategory] = useState("全部");
+  const [visibleCount,setVisibleCount] = useState(PAGE_SIZE);
   const [selected,setSelected] = useState<Product|null>(null);
   const [compare,setCompare] = useState<string[]>([]);
   const [saved,setSaved] = useState<string[]>([]);
@@ -59,12 +67,26 @@ export default function App() {
     });
   },[]);
 
+  const categories = useMemo(()=>{
+    const preferred=["化妝水","精華液","乳霜","乳液","保養棉片","面膜","潔面","卸妝","防曬","唇部保養","身體保養"];
+    const available = new Set(products.map(p=>p.category).filter(Boolean));
+    return ["全部", ...preferred.filter(c=>available.delete(c)), ...available];
+  },[products]);
+  useEffect(()=>{ setVisibleCount(PAGE_SIZE); },[category,query]);
+  useEffect(()=>{ if (!categories.includes(category)) setCategory("全部"); },[categories,category]);
+
   const filtered = useMemo(()=>products.filter(p=>
     (category==="全部" || p.category===category) &&
-    `${p.brand} ${p.name} ${p.country} ${p.ingredients.join(" ")}`.toLowerCase().includes(query.toLowerCase())
+    `${p.brand} ${p.name} ${p.name_zh ?? ""} ${p.country} ${p.category} ${p.ingredients.join(" ")} ${p.tags.join(" ")}`.toLowerCase().includes(query.trim().toLowerCase())
   ),[products,category,query]);
 
   const compared = products.filter(p=>compare.includes(p.id));
+  const useUnitAwareCompare = externalItems.length>0 ||
+    compared.some(p=>getProductSize(p).unit!=="ml");
+  const canRankUnitPrice = comparableUnitPrices(compared);
+  const cheapest = canRankUnitPrice
+    ? compared.reduce((a,b)=>(getUnitPrice(a) ?? Infinity)<=(getUnitPrice(b) ?? Infinity)?a:b)
+    : null;
 
   const candidates = products.filter(p=>
     p.price_twd>0 && (
@@ -268,8 +290,7 @@ export default function App() {
 
             <div className="detail-hero">
               <div className="product-art large">
-                <Droplets size={58}/>
-                <span>{selected.brand}</span>
+                <ProductArtwork product={selected} size={58}/>
               </div>
 
               <div>
@@ -277,12 +298,18 @@ export default function App() {
                   {selected.country} · {selected.category}
                 </span>
                 <h1>{selected.name}</h1>
-                <p className="price">{money(selected.price_twd)}</p>
+                <p className="price">{productPriceLabel(selected)}</p>
+                <p className="muted">{productPriceBasis(selected)}</p>
                 <p className="muted">
-                  原始標價 {selected.original_price}
+                  原始標價 {selected.original_price || "未提供"}
                   {" · "}
-                  {selected.volume_ml} ml
+                  {getProductSize(selected).label}
                 </p>
+                {safeHttpsUrl(selected.source_url) && (
+                  <a href={safeHttpsUrl(selected.source_url)} target="_blank" rel="noopener noreferrer">
+                    查看原始商品頁面
+                  </a>
+                )}
               </div>
             </div>
 
@@ -301,16 +328,13 @@ export default function App() {
                 <h3>主要成分</h3>
 
                 <div className="ingredient-list">
-                  {selected.ingredients.map(x=>
+                  {selected.ingredients.length ? selected.ingredients.map(x=>
                     <span key={x}>{x}</span>
-                  )}
+                  ) : <p className="muted">尚未提供可核對的主要成分。</p>}
                 </div>
 
-                <p className="muted">
-                  每毫升約 {selected.volume_ml>0
-                    ? money(selected.price_twd/selected.volume_ml)
-                    : "資料不足"}
-                </p>
+                <p className="muted">商品單位價格：{productUnitPriceLabel(selected)}</p>
+                {isCatalogSnapshot(selected) && <p className="hint">台幣為固定示範匯率估算，實際價格與規格請以官網為準。</p>}
               </article>
 
               <article className="panel ai-panel">
@@ -440,7 +464,7 @@ export default function App() {
 
 <div className="hero-foot">
                       <Globe size={15}/>
-                      KOREA · USA · CANADA · FRANCE
+                      以 OLIVE YOUNG Global 為研究案例
                     </div>
                   </div>
 
@@ -467,7 +491,7 @@ export default function App() {
                   </div>
 
                   <div className="filters">
-                    {["全部","化妝水","精華液","乳霜","潔面","防曬"].map(c=>
+                    {categories.map(c=>
                       <button key={c}
                         className={category===c?"selected":""}
                         onClick={()=>setCategory(c)}>
@@ -476,8 +500,9 @@ export default function App() {
                     )}
                   </div>
 
+                  {filtered.length===0 && <Empty text="找不到符合條件的商品。"/>}
                   <div className="product-grid">
-                    {filtered.map(p=>
+                    {filtered.slice(0,visibleCount).map(p=>
                       <ProductCard
                         key={p.id}
                         product={p}
@@ -489,6 +514,12 @@ export default function App() {
                       />
                     )}
                   </div>
+                  {filtered.length>visibleCount && (
+                    <div style={{textAlign:"center",marginTop:20}}>
+                      <p className="muted">已顯示 {Math.min(visibleCount,filtered.length)} / {filtered.length} 項商品</p>
+                      <button className="secondary" onClick={()=>setVisibleCount(n=>n+PAGE_SIZE)}>載入更多商品</button>
+                    </div>
+                  )}
                 </section>
 
                 <section className="section import-panel">
@@ -534,7 +565,7 @@ export default function App() {
 
 
 {tab==="url" && <UrlAnalysis onScreenshot={()=>setTab("scan")} />}
-{tab==="compare" && externalItems.length>0 && (
+{tab==="compare" && useUnitAwareCompare && (
   <CrossSourceCompare
     key={JSON.stringify([
       compared.map(p=>p.id),
@@ -547,12 +578,12 @@ export default function App() {
   />
 )}
 
-{tab==="compare"&&externalItems.length===0&&              <section className="section">
+{tab==="compare"&&!useUnitAwareCompare&&              <section className="section">
 
                 <span className="eyebrow">COMPARE</span>
                 <h2>商品比較</h2>
                 <p className="muted">
-                  最多選擇 3 項商品，比較容量、價格及每毫升單價。
+                  最多選擇 3 項商品，比較規格、價格與單位價格。不同類別或計價單位不直接排名。
                 </p>
 
                 {compared.length===0
@@ -572,24 +603,21 @@ export default function App() {
                           </span>
 
                           <h3>{p.name}</h3>
-                          <p className="price">{money(p.price_twd)}</p>
+                          <p className="price">{productPriceLabel(p)}</p>
+                          <p className="muted">{productPriceBasis(p)}</p>
 
                           <dl>
-                            <dt>容量</dt>
-                            <dd>{p.volume_ml} ml</dd>
+                            <dt>容量與規格</dt>
+                            <dd>{getProductSize(p).label}</dd>
 
-                            <dt>每 ml 單價</dt>
-                            <dd>
-                              {p.volume_ml>0
-                                ? money(p.price_twd/p.volume_ml)
-                                : "資料不足"}
-                            </dd>
+                            <dt>單位價格</dt>
+                            <dd>{productUnitPriceLabel(p)}</dd>
 
                             <dt>類別</dt>
                             <dd>{p.category}</dd>
 
                             <dt>成分</dt>
-                            <dd>{p.ingredients.join("、")}</dd>
+                            <dd>{p.ingredients.join("、") || "資料不足"}</dd>
                           </dl>
                         </article>
                       )}
@@ -597,23 +625,15 @@ export default function App() {
                     </div>
                 }
 
-                {compared.length>1 &&
-                 compared.every(p=>p.volume_ml>0&&p.price_twd>0) &&
-
+                {cheapest && (
                   <div className="callout">
                     <Sparkles size={18}/>
-                    <p>
-                      目前選擇的商品中，
-                      <b>
-                        {compared.reduce((a,b)=>
-                          a.price_twd/a.volume_ml <
-                          b.price_twd/b.volume_ml ? a:b
-                        ).brand}
-                      </b>
-                      每毫升價格最低。價格僅供示範比較，並不代表品質或適用性。
-                    </p>
+                    <p>相同類別及單位中，<b>{cheapest.brand} · {cheapest.name}</b> 的參考單價最低。價格僅供比較，不代表品質或適用性。</p>
                   </div>
-                }
+                )}
+                {compared.length>1 && !cheapest && (
+                  <p className="hint">商品類別、規格單位或價格來源不同，或資料不足，不直接判定哪一款單價最低。</p>
+                )}
 
                 <SmartCompare
                   key={JSON.stringify(compared)}
@@ -818,12 +838,21 @@ export default function App() {
         <b>BEAUTY AI</b>
         <span>DISCOVER · COMPARE · CHOOSE</span>
         <small>
-          Prototype v1.0 · 示範商品資料，非即時報價。AI 分析僅供一般資訊參考。
+          課堂專題原型 · 非 OLIVE YOUNG 官方網站 · 價格為參考估算，非即時報價。AI 分析僅供一般資訊參考。
         </small>
       </footer>
 
     </div>
   );
+}
+
+function ProductArtwork({product,size}:{product:Product;size:number}) {
+  const url=safeHttpsUrl(product.image_url);
+  const [failedUrl,setFailedUrl]=useState("");
+  return url && failedUrl!==url
+    ? <img src={url} alt={product.name} loading="lazy" referrerPolicy="no-referrer" onError={()=>setFailedUrl(url)}
+        style={{width:"100%",height:"100%",maxHeight:260,objectFit:"contain"}}/>
+    : <><Droplets size={size}/><span>{product.brand}</span></>;
 }
 
 function ProductCard({
@@ -845,8 +874,7 @@ function ProductCard({
     <article className="product-card">
 
       <button className="product-art" onClick={onOpen}>
-        <Droplets size={36}/>
-        <span>{p.brand}</span>
+        <ProductArtwork product={p} size={36}/>
       </button>
 
       <div className="card-content">
@@ -857,15 +885,9 @@ function ProductCard({
 
         <h3>{p.name}</h3>
 
-        <b className="price">{money(p.price_twd)}</b>
-
-        <small>
-          {p.volume_ml} ml · {
-            p.volume_ml>0
-              ? `${money(p.price_twd/p.volume_ml)}/ml`
-              : "單價資料不足"
-          }
-        </small>
+        <b className="price">{productPriceLabel(p)}</b>
+        <small>{productPriceBasis(p)}</small>
+        <small>{getProductSize(p).label} · {productUnitPriceLabel(p)}</small>
 
         <div className="tag-row">
           {p.tags.slice(0,2).map(t=>
@@ -1012,10 +1034,16 @@ function SmartCompare({products}:{products:Product[]}) {
 
     try {
       const data=await callBeautyAI("compare_products",{
-        products,
-        preferences:need.trim()
-          ? {goal:need.trim()}
-          : {}
+        products: products.map(p=>({
+          ...p, spec: getProductSize(p).label,
+          unit_price_twd: getUnitPrice(p),
+          unit_price_unit: getProductSize(p).unit,
+          price_basis: productPriceBasis(p)
+        })),
+        preferences:{
+          ...(need.trim() ? {goal:need.trim()} : {}),
+          instruction:"所有台幣價格均為參考估算；僅同類別、同規格單位且同價格來源的商品可比較單價，不得把資料不足或不同單位直接排名。"
+        }
       });
 
       setResult(validateComparison(data,products));
