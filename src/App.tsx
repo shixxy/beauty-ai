@@ -1,3 +1,4 @@
+import OfficialPrice from "./OfficialPrice";
 import CrossSourceCompare, { useExternalCompare } from "./CrossSourceCompare";
 import { useEffect, useMemo, useState } from "react";
 import { Search, Sparkles, Heart, Scale, ArrowLeft, Check, Droplets, Database, Globe, Loader2, AlertCircle, WandSparkles } from "lucide-react";
@@ -318,6 +319,7 @@ export default function App() {
                 <h1>{selected.name}</h1>
                 <p className="price">{productPriceLabel(selected)}</p>
                 <p className="muted">{productPriceBasis(selected)}</p>
+<OfficialPrice product={selected} />
                 <p className="muted">
                   原始標價 {selected.original_price || "未提供"}
                   {" · "}
@@ -852,6 +854,7 @@ function ProductCard({
 
         <b className="price">{productPriceLabel(p)}</b>
         <small>{productPriceBasis(p)}</small>
+<OfficialPrice product={p} compact />
         <small>{getProductSize(p).label} · {productUnitPriceLabel(p)}</small>
 
         <div className="tag-row">
