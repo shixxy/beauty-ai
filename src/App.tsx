@@ -8,16 +8,40 @@ import ScreenshotAnalysis from "./ScreenshotAnalysis";
 import UrlAnalysis from "./UrlAnalysis";
 import {
   getProductSize, productPriceLabel, productPriceBasis, productUnitPriceLabel,
-  getUnitPrice, comparableUnitPrices, isCatalogSnapshot, safeHttpsUrl
+  getUnitPrice, comparableUnitPrices, isCatalogSnapshot, safeHttpsUrl, positiveNumber
 } from "./types";
 type Tab = "home" | "scan" | "url" | "compare" | "recommend" | "saved";
 const PAGE_SIZE = 18;
+type SortOrder = "default" | "price-asc" | "price-desc" | "brand-asc";
+
+function brandKey(value: string): string {
+  return value.trim().toLowerCase();
+}
+
+function sortCatalog(products: Product[], order: SortOrder): Product[] {
+  if (order === "default") return products;
+  return [...products].sort((a,b)=>{
+    if (order === "brand-asc") {
+      return a.brand.localeCompare(b.brand,"en",{sensitivity:"base"}) ||
+        a.name.localeCompare(b.name,"en",{sensitivity:"base"});
+    }
+    // Missing prices must stay at the end for BOTH sort directions.
+    const pa = positiveNumber(a.price_twd);
+    const pb = positiveNumber(b.price_twd);
+    if (pa === null && pb === null) return 0;
+    if (pa === null) return 1;
+    if (pb === null) return -1;
+    return order === "price-asc" ? pa-pb : pb-pa;
+  });
+}
 
 export default function App() {
   const externalItems = useExternalCompare();  const [products,setProducts] = useState<Product[]>(demoProducts);
   const [tab,setTab] = useState<Tab>("home");
   const [query,setQuery] = useState("");
   const [category,setCategory] = useState("全部");
+  const [brandFilter,setBrandFilter] = useState("");
+  const [sortOrder,setSortOrder] = useState<SortOrder>("default");
   const [visibleCount,setVisibleCount] = useState(PAGE_SIZE);
   const [selected,setSelected] = useState<Product|null>(null);
   const [compare,setCompare] = useState<string[]>([]);
@@ -39,7 +63,6 @@ export default function App() {
 
   const [goal,setGoal] = useState("保濕");
   const [budget,setBudget] = useState("不限");
-  const [ai,setAi] = useState<AIResult|null>(null);
   const [aiLoading,setAiLoading] = useState(false);
   const [aiError,setAiError] = useState("");
   const [status,setStatus] = useState(
@@ -72,13 +95,35 @@ export default function App() {
     const available = new Set(products.map(p=>p.category).filter(Boolean));
     return ["全部", ...preferred.filter(c=>available.delete(c)), ...available];
   },[products]);
-  useEffect(()=>{ setVisibleCount(PAGE_SIZE); },[category,query]);
+  const brands = useMemo(()=>{
+    const labels = new Map<string,string>();
+    for (const p of products) {
+      const key = brandKey(p.brand);
+      if (key && !labels.has(key)) labels.set(key,p.brand.trim());
+    }
+    return [...labels.entries()].sort((a,b)=>a[1].localeCompare(b[1],"en",{sensitivity:"base"}));
+  },[products]);
+
+  useEffect(()=>{ setVisibleCount(PAGE_SIZE); },[category,query,brandFilter,sortOrder]);
+  useEffect(()=>{
+    if (brandFilter && !brands.some(([key])=>key===brandFilter)) setBrandFilter("");
+  },[brands,brandFilter]);
   useEffect(()=>{ if (!categories.includes(category)) setCategory("全部"); },[categories,category]);
 
-  const filtered = useMemo(()=>products.filter(p=>
+  const filtered = useMemo(()=>sortCatalog(products.filter(p=>
     (category==="全部" || p.category===category) &&
+    (!brandFilter || brandKey(p.brand)===brandFilter) &&
     `${p.brand} ${p.name} ${p.name_zh ?? ""} ${p.country} ${p.category} ${p.ingredients.join(" ")} ${p.tags.join(" ")}`.toLowerCase().includes(query.trim().toLowerCase())
-  ),[products,category,query]);
+  ),sortOrder),[products,category,query,brandFilter,sortOrder]);
+  const filtersActive = Boolean(query || category!=="全部" || brandFilter || sortOrder!=="default");
+
+  function clearCatalogFilters() {
+    setQuery("");
+    setCategory("全部");
+    setBrandFilter("");
+    setSortOrder("default");
+    setVisibleCount(PAGE_SIZE);
+  }
 
   const compared = products.filter(p=>compare.includes(p.id));
   const useUnitAwareCompare = externalItems.length>0 ||
@@ -162,33 +207,7 @@ export default function App() {
 
   function openProduct(product:Product) {
     setSelected(product);
-    setAi(null);
     setAiError("");
-  }
-
-  async function analyze(product:Product) {
-    setSelected(product);
-    setAi(null);
-    setAiError("");
-    setAiLoading(true);
-
-    try {
-      const result = await callBeautyAI(
-        "analyze_product",
-        { product }
-      );
-
-      setAi(result as AIResult);
-
-    } catch(e) {
-      setAiError(
-        e instanceof Error
-          ? e.message
-          : "AI 分析暫時無法使用。"
-      );
-    } finally {
-      setAiLoading(false);
-    }
   }
 
   async function importProduct() {
@@ -196,7 +215,6 @@ export default function App() {
 
     setAiLoading(true);
     setAiError("");
-    setAi(null);
 
     try {
       const result = await callBeautyAI(
@@ -313,87 +331,7 @@ export default function App() {
               </div>
             </div>
 
-            <div className="two-col">
-
-              <article className="panel">
-                <h3>商品資訊</h3>
-                <p>{selected.description}</p>
-
-                <div className="tag-row">
-                  {selected.tags.map(t=>
-                    <span className="tag" key={t}>{t}</span>
-                  )}
-                </div>
-
-                <h3>主要成分</h3>
-
-                <div className="ingredient-list">
-                  {selected.ingredients.length ? selected.ingredients.map(x=>
-                    <span key={x}>{x}</span>
-                  ) : <p className="muted">尚未提供可核對的主要成分。</p>}
-                </div>
-
-                <p className="muted">商品單位價格：{productUnitPriceLabel(selected)}</p>
-                {isCatalogSnapshot(selected) && <p className="hint">台幣為固定示範匯率估算，實際價格與規格請以官網為準。</p>}
-              </article>
-
-              <article className="panel ai-panel">
-                <div className="panel-title">
-                  <Sparkles size={18}/>
-                  <h3>Gemini AI 商品解析</h3>
-                </div>
-
-                <p className="muted">
-                  呼叫 Gemini 分析此商品的成分用途、商品摘要及使用注意事項。
-                </p>
-
-                <button className="primary"
-                  disabled={aiLoading||!hasSupabase}
-                  onClick={()=>analyze(selected)}>
-                  {aiLoading
-                    ? <><Loader2 className="spin" size={16}/> 分析中</>
-                    : <><WandSparkles size={16}/> 開始 AI 分析</>}
-                </button>
-
-                {!hasSupabase&&
-                  <p className="hint">
-                    設定 Supabase 與 Edge Function 後即可啟用真實 AI。
-                  </p>
-                }
-
-                {aiError&&
-                  <p className="error">
-                    <AlertCircle size={15}/>{aiError}
-                  </p>
-                }
-
-                {ai&&
-                  <div className="ai-result">
-                    <h4>商品摘要</h4>
-                    <p>{ai.summary}</p>
-
-                    <h4>成分解析</h4>
-
-                    {ai.ingredient_explanations?.map(x=>
-                      <div className="explain" key={x.name}>
-                        <b>{x.name}</b>
-                        <p>{x.purpose}</p>
-                        {x.caveat&&<small>{x.caveat}</small>}
-                      </div>
-                    )}
-
-                    <h4>使用提醒</h4>
-                    <ul>
-                      {ai.usage_notes?.map(x=>
-                        <li key={x}>{x}</li>
-                      )}
-                    </ul>
-
-                    <small>{ai.disclaimer}</small>
-                  </div>
-                }
-              </article>
-            </div>
+            <ProductDetailContent key={selected.id} product={selected}/>
 
             <div className="action-row">
 
@@ -486,6 +424,7 @@ export default function App() {
                   <div className="searchbar">
                     <Search size={18}/>
                     <input value={query}
+                      aria-label="搜尋商品"
                       onChange={e=>setQuery(e.target.value)}
                       placeholder="搜尋品牌、商品名稱或成分..."/>
                   </div>
@@ -494,11 +433,37 @@ export default function App() {
                     {categories.map(c=>
                       <button key={c}
                         className={category===c?"selected":""}
+                        aria-pressed={category===c}
                         onClick={()=>setCategory(c)}>
                         {c}
                       </button>
                     )}
                   </div>
+
+                  <div style={{display:"flex",alignItems:"flex-end",gap:12,flexWrap:"wrap",margin:"0 0 12px"}}>
+                    <label style={{display:"grid",gap:6,flex:"1 1 200px",minWidth:0}}>
+                      <span style={{fontSize:13,fontWeight:600}}>品牌篩選</span>
+                      <select value={brandFilter} onChange={e=>setBrandFilter(e.target.value)}
+                        style={{width:"100%",minHeight:46,padding:"10px 12px",border:"1px solid #dce2d9",borderRadius:12,background:"#fff",color:"#354a3d",font:"inherit"}}>
+                        <option value="">全部品牌</option>
+                        {brands.map(([key,label])=><option key={key} value={key}>{label}</option>)}
+                      </select>
+                    </label>
+                    <label style={{display:"grid",gap:6,flex:"1 1 200px",minWidth:0}}>
+                      <span style={{fontSize:13,fontWeight:600}}>商品排序</span>
+                      <select value={sortOrder} onChange={e=>setSortOrder(e.target.value as SortOrder)}
+                        style={{width:"100%",minHeight:46,padding:"10px 12px",border:"1px solid #dce2d9",borderRadius:12,background:"#fff",color:"#354a3d",font:"inherit"}}>
+                        <option value="default">預設排序</option>
+                        <option value="price-asc">參考價格：低到高</option>
+                        <option value="price-desc">參考價格：高到低</option>
+                        <option value="brand-asc">品牌名稱：A–Z</option>
+                      </select>
+                    </label>
+                    {filtersActive && <button type="button" className="secondary" style={{minHeight:46}} onClick={clearCatalogFilters}>清除篩選</button>}
+                  </div>
+                  {(sortOrder==="price-asc" || sortOrder==="price-desc") && (
+                    <p className="muted" style={{fontSize:12,margin:"0 0 16px"}}>依資料庫台幣參考價格（含已標示的示範價）排序；非即時售價，缺少價格的商品排在最後。</p>
+                  )}
 
                   {filtered.length===0 && <Empty text="找不到符合條件的商品。"/>}
                   <div className="product-grid">
@@ -880,7 +845,7 @@ function ProductCard({
       <div className="card-content">
 
         <span className="eyebrow">
-          {p.country} · {p.category}
+          {[p.brand,p.country,p.category].filter(Boolean).join(" · ")}
         </span>
 
         <h3>{p.name}</h3>
@@ -1218,4 +1183,196 @@ function CompareList({
         : <p>資料不足</p>}
     </div>
   );
+}
+
+// Product ingredient metadata is optional, enabling old/demo rows to render safely.
+type IngredientProduct = Product & {
+  ingredient_source_url?: string | null;
+  ingredient_scope?: string | null;
+};
+
+type IngredientGroup = { label: string; names: string[] };
+const INGREDIENT_GROUPS: IngredientGroup[] = [
+  { label: "保濕", names: ["glycerin", "甘油", "hyaluronic acid", "玻尿酸", "sodium hyaluronate", "玻尿酸鈉", "hydrolyzed hyaluronic acid", "水解玻尿酸", "sodium hyaluronate crosspolymer", "sodium acetylated hyaluronate", "betaine", "甜菜鹼", "hydroxyethyl urea", "羥乙基尿素", "panthenol", "泛醇"] },
+  { label: "潤膚", names: ["squalane", "角鯊烷", "petrolatum", "凡士林", "dimethicone", "聚二甲基矽氧烷", "caprylic/capric triglyceride", "butyrospermum parkii (shea) butter", "shea butter", "乳木果油"] },
+  { label: "肌膚調理", names: ["allantoin", "尿囊素", "niacinamide", "菸鹼醯胺", "煙醯胺", "tocopherol", "生育酚", "cholesterol", "膽固醇", "ceramide", "ceramide np", "ceramide ap", "ceramide ns", "ceramide as", "ceramide ng", "ceramide eos", "ceramide eop"] },
+  { label: "植物萃取", names: ["houttuynia cordata extract", "houttuynia cordata flower/leaf/stem water", "centella asiatica extract", "camellia sinensis leaf extract", "artemisia princeps leaf extract", "glycyrrhiza glabra (licorice) root extract", "oryza sativa (rice) extract", "aloe barbadensis leaf extract", "魚腥草萃取", "積雪草萃取", "茶葉萃取"] },
+  { label: "酸類成分", names: ["glycolic acid", "甘醇酸", "lactic acid", "乳酸", "salicylic acid", "水楊酸", "gluconolactone", "葡萄糖酸內酯", "capryloyl salicylic acid", "辛醯水楊酸", "mandelic acid", "杏仁酸"] },
+  { label: "香料", names: ["fragrance", "parfum", "香料", "香精"] },
+  { label: "維生素 A 類", names: ["retinol", "視黃醇", "retinal", "視黃醛", "retinyl palmitate", "視黃醇棕櫚酸酯"] }
+];
+
+function ingredientAliases(input: string): string[] {
+  const clean = (s: string) => s.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
+  const aliases = [clean(input)];
+  // Our catalogue stores most translations as 中文（English INCI）.
+  const fullWidth = input.indexOf("（");
+  if (fullWidth > 0 && input.endsWith("）")) {
+    aliases.push(clean(input.slice(0, fullWidth)), clean(input.slice(fullWidth + 1, -1)));
+  } else {
+    // AI may return ASCII parentheses, separately from the name in the catalogue.
+    const ascii = input.match(/^(.+?[\u3400-\u9fff].*?)\s*\((.+)\)$/);
+    if (ascii) aliases.push(clean(ascii[1]), clean(ascii[2]));
+  }
+  return [...new Set(aliases.filter(Boolean))];
+}
+
+function ingredientGroup(name: string): string | null {
+  const aliases = ingredientAliases(name);
+  return INGREDIENT_GROUPS.find(g => g.names.some(n => aliases.includes(n)))?.label ?? null;
+}
+
+function ingredientDescription(product: IngredientProduct): string {
+  const raw = product.description ?? "";
+  const scope = product.ingredient_scope?.trim() ?? "";
+  return scope && raw.startsWith(scope) ? raw.slice(scope.length).trim() : raw;
+}
+
+function ProductDetailContent({product}: {product: IngredientProduct}) {
+  const [ai,setAi] = useState<AIResult|null>(null);
+  const [loading,setLoading] = useState(false);
+  const [error,setError] = useState("");
+  const [showAll,setShowAll] = useState(false);
+  const [filter,setFilter] = useState("全部");
+  const [openIngredients,setOpenIngredients] = useState<string[]>([]);
+  const [expandedNotes,setExpandedNotes] = useState(false);
+  const ingredients = (Array.isArray(product.ingredients) ? product.ingredients : []).filter(
+    (x): x is string => typeof x === "string" && Boolean(x.trim()));
+  const isTool = product.category === "美妝工具";
+  const source = safeHttpsUrl(product.ingredient_source_url);
+  const groups = INGREDIENT_GROUPS.map(g=>g.label).filter(g=>ingredients.some(x=>ingredientGroup(x)===g));
+  const filtered = filter === "全部" ? ingredients : filter === "其他" ? ingredients.filter(x=>!ingredientGroup(x)) :
+    ingredients.filter(x=>ingredientGroup(x)===filter);
+  const visible = showAll ? filtered : filtered.slice(0,8);
+  const flagged = ingredients.filter(x=>["酸類成分","香料","維生素 A 類"].includes(ingredientGroup(x) ?? ""));
+  const aliases = new Set(ingredients.flatMap(ingredientAliases));
+  const returned = Array.isArray(ai?.ingredient_explanations) ? ai.ingredient_explanations : [];
+  const explanations = returned.filter(x=>typeof x?.name === "string" && ingredientAliases(x.name).some(a=>aliases.has(a)));
+  const hiddenCount = returned.length - explanations.length;
+
+  async function analyze() {
+    setLoading(true); setError(""); setAi(null); setOpenIngredients([]); setExpandedNotes(false);
+    try {
+      const result = await callBeautyAI("analyze_product", {product});
+      if (!result || typeof result.summary !== "string") throw new Error("AI 回傳格式不正確，請重新分析。");
+      setAi(result as AIResult);
+    } catch(e) {
+      setError(e instanceof Error ? e.message : "AI 分析暫時無法使用。");
+    } finally { setLoading(false); }
+  }
+
+  return <div className="beauty-detail-content">
+    <style>{`
+      .beauty-detail-content{display:grid;gap:16px}
+      .beauty-detail-content .bd-info{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:24px}
+      .beauty-detail-content .bd-info>div{min-width:0}
+      .beauty-detail-content .bd-info>div+div{border-left:1px solid #e5e8df;padding-left:24px}
+      .beauty-detail-content .bd-title{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+      .beauty-detail-content .bd-title h3,.beauty-detail-content .bd-title h4{margin:0}
+      .beauty-detail-content .bd-status{font-size:11px;background:#e9efe4;color:#52674f;padding:5px 10px;border-radius:999px;font-weight:600}
+      .beauty-detail-content .bd-filters{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+      .beauty-detail-content .bd-filter{border:1px solid #dfe5db;background:#fff;color:#516852;border-radius:20px;padding:6px 10px;font:inherit;font-size:12px;cursor:pointer}
+      .beauty-detail-content .bd-filter[aria-pressed=true]{background:#627b66;color:#fff;border-color:#627b66}
+      .beauty-detail-content .bd-ingredients{display:grid;gap:7px}
+      .beauty-detail-content .bd-ingredient{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 11px;background:#f5f6f1;border-radius:9px;font-size:13px;color:#34483a}
+      .beauty-detail-content .bd-ingredient>span:first-child{overflow-wrap:anywhere;min-width:0;line-height:1.5}
+      .beauty-detail-content .bd-group{font-size:11px;color:#4e654e;background:#e1e9db;white-space:nowrap;padding:4px 7px;border-radius:6px}
+      .beauty-detail-content .bd-link{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:#4f6d51;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere;max-width:100%}
+      .beauty-detail-content .bd-source{border:1px solid #e1e6db;border-radius:10px;padding:12px;margin-top:16px;background:#f7f9f5}
+      .beauty-detail-content .bd-source p,.beauty-detail-content .bd-caution p{margin:6px 0 0;font-size:12px;line-height:1.7}
+      .beauty-detail-content .bd-caution{margin-top:12px;background:#fbf7ee;border:1px solid #eee3cd;padding:12px;border-radius:10px;color:#665735}
+      .beauty-detail-content .bd-caution p{color:#665735}
+      .beauty-detail-content .bd-header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+      .beauty-detail-content .bd-header .primary{width:auto;min-width:160px;flex-shrink:0}
+      .beauty-detail-content .bd-header p{margin:6px 0 0}
+      .beauty-detail-content .bd-ai-result{border-top:1px solid #dfe5db;margin-top:16px;padding-top:16px}
+      .beauty-detail-content .bd-ai-summary{background:#fff;border:1px solid #e1e6db;padding:12px 14px;border-radius:12px;margin-bottom:18px}
+      .beauty-detail-content .bd-ai-summary p{margin:8px 0 0}
+      .beauty-detail-content .bd-explains{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:10px}
+      .beauty-detail-content .bd-explain{background:#fff;border:1px solid #e0e6db;border-radius:10px;overflow:hidden;min-width:0}
+      .beauty-detail-content .bd-expand{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:13px;width:100%;border:0;background:none;color:#34483a;cursor:pointer;text-align:left;font:inherit;font-weight:600}
+      .beauty-detail-content .bd-expand span:first-child{min-width:0;overflow-wrap:anywhere}
+      .beauty-detail-content .bd-expand-body{padding:0 13px 13px}
+      .beauty-detail-content .bd-expand-body p{margin:0 0 8px}
+      .beauty-detail-content .bd-expand-body small{font-size:12px;color:#68736b;line-height:1.6;display:block}
+      .beauty-detail-content .bd-footer{margin-top:16px;border-top:1px solid #dfe5db;padding-top:12px}
+      .beauty-detail-content .bd-footer p,.beauty-detail-content .bd-footer li{font-size:12px;color:#69766a;line-height:1.7}
+      .beauty-detail-content .bd-disclaimer{display:block;line-height:1.6;font-size:11px;color:#69766a;margin-top:14px}
+      @media(max-width:760px){.beauty-detail-content .bd-info{grid-template-columns:1fr;gap:18px}.beauty-detail-content .bd-info>div+div{border-left:0;border-top:1px solid #e5e8df;padding:18px 0 0}.beauty-detail-content .bd-explains{grid-template-columns:1fr}.beauty-detail-content .bd-header{flex-direction:column}.beauty-detail-content .bd-header .primary{width:100%}}
+    `}</style>
+    <article className="panel bd-info">
+      <div>
+        <h3>商品資訊</h3>
+        <p>{ingredientDescription(product)||"尚未提供商品介紹。"}</p>
+        <div className="tag-row">{product.tags.map(t=><span className="tag" key={t}>{t}</span>)}</div>
+        <p className="muted">商品單位價格：{productUnitPriceLabel(product)}</p>
+        {isCatalogSnapshot(product)&&<p className="hint">台幣為固定示範匯率估算，實際價格與規格以官網為準。</p>}
+        <div className="bd-source">
+          <strong>成分資料來源與版本</strong>
+          <p>{product.ingredient_scope?.trim() || (isTool ? "本項為美妝工具，不適用化妝品配方成分。" : "尚未提供成分來源或版本細節。")}</p>
+          {source ? <p><a className="bd-link" href={source} target="_blank" rel="noopener noreferrer"><Globe size={14}/> 查看成分來源頁面</a></p> :
+            !isTool && <p className="muted">未提供可開啟的成分來源連結。</p>}
+        </div>
+      </div>
+      <div>
+        <div className="bd-title">
+          <h3>主要成分</h3>
+          <span className="bd-status">{isTool ? "不適用" : ingredients.length ? `已整理 ${ingredients.length} 項 · 部分摘錄` : "資料不足"}</span>
+        </div>
+        {isTool ? <p>本項為美妝工具，材質請以原廠包裝為準。</p> : ingredients.length ? <>
+          <p className="hint">標籤表示成分常見配方用途，不代表商品效果、含量或安全性；未分類成分可閱讀 AI 解析。</p>
+          <div className="bd-filters" aria-label="成分分類">
+            {["全部",...groups,...(ingredients.some(x=>!ingredientGroup(x))?["其他"]:[])].map(g=>
+              <button type="button" key={g} className="bd-filter" aria-pressed={filter===g} onClick={()=>{setFilter(g);setShowAll(false)}}>{g}</button>)}
+          </div>
+          <div className="bd-ingredients">
+            {visible.map((x,i)=><div className="bd-ingredient" key={`${x}-${i}`}><span>{x}</span>{ingredientGroup(x)&&<span className="bd-group">{ingredientGroup(x)}</span>}</div>)}
+          </div>
+          {filtered.length>8&&<button className="bd-filter" style={{marginTop:8}} type="button" onClick={()=>setShowAll(v=>!v)}>{showAll?"收合成分":`顯示全部 ${filtered.length} 項成分`}</button>}
+          <div className="bd-caution">
+            <strong>配方注意事項</strong>
+            {flagged.length>0&&<p>已列出的香料、酸類或維生素 A 類成分：{flagged.join("、")}。請查閱完整成分表及原廠使用標示；實際用途取決於配方與濃度。</p>}
+            <p>目前僅為部分成分摘錄，未列出不代表不含有，也無法據此保證適合任何膚質。</p>
+          </div>
+        </> : <p>尚未提供可核對的主要成分。</p>}
+      </div>
+    </article>
+    <article className="panel ai-panel">
+      <div className="bd-header">
+        <div><div className="panel-title"><Sparkles size={18}/><h3>Gemini AI 商品解析</h3></div><p className="muted">了解商品重點、成分用途與使用提醒。</p></div>
+        <button className="primary" disabled={loading||!hasSupabase} onClick={analyze}>
+          {loading?<><Loader2 className="spin" size={16}/> 分析中</>:<><WandSparkles size={16}/> {ai?"重新 AI 分析":"開始 AI 分析"}</>}
+        </button>
+      </div>
+      {!hasSupabase&&<p className="hint">設定 Supabase 與 Edge Function 後即可啟用真實 AI。</p>}
+      {error&&<p className="error" role="alert"><AlertCircle size={15}/>{error}</p>}
+      {loading&&<p role="status" className="muted">正在整理商品資訊，請稍候。</p>}
+      {ai&&<div className="bd-ai-result">
+        <div className="bd-ai-summary"><h4 style={{margin:0}}>商品摘要</h4><p>{ai.summary}</p></div>
+        {!isTool&&<><div className="bd-title">
+          <h4>成分解析（{explanations.length} 項）</h4>
+          {explanations.length>0&&<button className="bd-filter" type="button" onClick={()=>setOpenIngredients(openIngredients.length===explanations.length?[]:explanations.map((x,i)=>`${x.name}-${i}`))}>{openIngredients.length===explanations.length?"全部收合":"全部展開"}</button>}
+        </div>
+        {explanations.length>0?<div className="bd-explains">
+          {explanations.map((x,i)=>{
+            const id=`${x.name}-${i}`;
+            const expanded=openIngredients.includes(id);
+            return <div className="bd-explain" key={id}>
+              <button className="bd-expand" type="button" aria-expanded={expanded} onClick={()=>setOpenIngredients(old=>expanded?old.filter(v=>v!==id):[...old,id])}><span>{x.name}</span><span aria-hidden="true">{expanded?"−":"+"}</span></button>
+              {expanded&&<div className="bd-expand-body"><p>{x.purpose}</p>{x.caveat&&<small>注意事項：{x.caveat}</small>}</div>}
+            </div>
+          })}
+        </div>:<p className="hint">目前未取得能與商品成分資料對應的解析。</p>}
+        {hiddenCount>0&&<p className="hint">另有 {hiddenCount} 項 AI 回傳成分名稱無法直接與已列出資料核對，暫不顯示。</p>}</>}
+        <div className="bd-footer">
+          <button type="button" className="bd-expand" aria-expanded={expandedNotes} onClick={()=>setExpandedNotes(v=>!v)}><span>使用提醒與可能符合的需求</span><span aria-hidden="true">{expandedNotes?"−":"+"}</span></button>
+          {expandedNotes&&<div className="bd-expand-body">
+            {Array.isArray(ai.suitability)&&ai.suitability.length>0&&<><h4>可能符合的需求</h4><div className="tag-row">{ai.suitability.map((x,i)=><span className="tag" key={i}>{x}</span>)}</div></>}
+            {Array.isArray(ai.usage_notes)&&ai.usage_notes.length>0?<ul>{ai.usage_notes.map((x,i)=><li key={i}>{x}</li>)}</ul>:<p>請依商品原廠標示使用。</p>}
+          </div>}
+        </div>
+        <small className="bd-disclaimer">{ai.disclaimer || "AI 分析僅供選購參考，非醫療建議。"} 成分為部分資料，請以實品標示為準。</small>
+      </div>}
+    </article>
+  </div>;
 }
