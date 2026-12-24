@@ -1,3 +1,4 @@
+
 export type Product = {
   id: string; brand: string; name: string; country: string; category: string;
   price_twd: number; original_price: string; volume_ml: number;
@@ -8,7 +9,18 @@ export type Product = {
   price_currency?: string | null; price_amount?: number | null;
   price_checked_at?: string | null;
   size_text?: string | null; size_value?: number | null; size_unit?: string | null;
+
+  // OLIVE YOUNG 官方網站價格
+  official_price_twd?: number | string | null;
+  official_price_usd?: number | string | null;
+  official_price_status?: string | null;
+  official_price_checked_at?: string | null;
+  official_price_region?: string | null;
+  official_price_source_url?: string | null;
+  official_price_variant?: string | null;
+  official_price_note?: string | null;
 };
+
 export type AIResult = {
   translated_name?: string;
   summary: string;
@@ -43,7 +55,7 @@ export function getProductSize(p: Product): {
   const value = positiveNumber(p.size_value);
   const unit = normalizeSizeUnit(p.size_unit);
   if (value !== null && unit) return { value, unit, label: label || `${value} ${unit}` };
-  // Only infer a number from a simple, unambiguous specification.
+
   if (label) {
     const m = label.match(/^(\d+(?:\.\d+)?)\s*(ml|毫升|g|公克|克|片|pads?|sheets?|個入?|ea|pcs?)$/i);
     if (m) {
@@ -53,7 +65,7 @@ export function getProductSize(p: Product): {
     }
     return { value:null, unit:null, label };
   }
-  // Backward compatibility for older liquid catalogue records.
+
   const ml = positiveNumber(p.volume_ml);
   return ml !== null ? {value:ml,unit:"ml",label:`${ml} ml`} :
     {value:null,unit:null,label:"規格未提供"};
