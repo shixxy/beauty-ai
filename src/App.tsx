@@ -161,16 +161,31 @@ export default function App() {
 
     try {
       const result = await callBeautyAI("recommend", {
-        preferences:{
-          skin,
-          goal,
-          budget,
-          special,
-          extra,
-          instruction:"最多推薦三項候選商品。說明成分資料限制，不得推斷未列出的成分不存在。"
-        },
-        products:candidates
-      });
+  preferences: {
+    skin,
+    goal,
+    budget,
+    special,
+    extra,
+    instruction: "最多推薦三項候選商品。說明成分資料限制，不得推斷未列出的成分不存在。價格僅能使用已核對的 OLIVE YOUNG Global 台灣配送官網價格。若 price_twd 為 null，請標示官網價格待核對，不得自行估算、推測或捏造價格。已核對價格亦非即時報價，不包含運費及其他結帳優惠。"
+  },
+  products: candidates.map(p => ({
+    id: p.id,
+    brand: p.brand,
+    name: p.name,
+    name_zh: p.name_zh,
+    category: p.category,
+    ingredients: p.ingredients,
+    tags: p.tags,
+    description: p.description,
+    size_text: getProductSize(p).label,
+    price_twd: getVerifiedOfficialPrice(p),
+    price_status:
+      getVerifiedOfficialPrice(p) !== null
+        ? "官網價格已核對，非即時"
+        : "官網價格待核對"
+  }))
+});
 
       if (!Array.isArray(result?.recommendations)) {
         throw new Error("AI 回傳格式不正確");
