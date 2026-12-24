@@ -9,7 +9,8 @@ import ScreenshotAnalysis from "./ScreenshotAnalysis";
 import UrlAnalysis from "./UrlAnalysis";
 import {
   getProductSize, productPriceLabel, productPriceBasis, productUnitPriceLabel,
-  getUnitPrice, comparableUnitPrices, isCatalogSnapshot, safeHttpsUrl, positiveNumber
+  getUnitPrice, comparableUnitPrices, isCatalogSnapshot, safeHttpsUrl,
+  getVerifiedOfficialPrice
 } from "./types";
 type Tab = "home" | "scan" | "url" | "compare" | "recommend" | "saved";
 const PAGE_SIZE = 18;
@@ -27,8 +28,8 @@ function sortCatalog(products: Product[], order: SortOrder): Product[] {
         a.name.localeCompare(b.name,"en",{sensitivity:"base"});
     }
     // Missing prices must stay at the end for BOTH sort directions.
-    const pa = positiveNumber(a.price_twd);
-    const pb = positiveNumber(b.price_twd);
+    const pa = getVerifiedOfficialPrice(a);
+const pb = getVerifiedOfficialPrice(b);
     if (pa === null && pb === null) return 0;
     if (pa === null) return 1;
     if (pb === null) return -1;
@@ -134,15 +135,19 @@ export default function App() {
     ? compared.reduce((a,b)=>(getUnitPrice(a) ?? Infinity)<=(getUnitPrice(b) ?? Infinity)?a:b)
     : null;
 
-  const candidates = products.filter(p=>
-    p.price_twd>0 && (
-      budget==="不限" ||
-      (budget==="500 以下" && p.price_twd<=500) ||
-      (budget==="500–1,000" && p.price_twd>500 && p.price_twd<=1000) ||
-      (budget==="1,000–2,000" && p.price_twd>1000 && p.price_twd<=2000) ||
-      (budget==="2,000 以上" && p.price_twd>2000)
-    )
+  const candidates = products.filter(p => {
+  const price = getVerifiedOfficialPrice(p);
+
+  if (budget === "不限") return true;
+  if (price === null) return false;
+
+  return (
+    (budget === "500 以下" && price <= 500) ||
+    (budget === "500–1,000" && price > 500 && price <= 1000) ||
+    (budget === "1,000–2,000" && price > 1000 && price <= 2000) ||
+    (budget === "2,000 以上" && price > 2000)
   );
+});
 
   useEffect(()=>{
     setRecResult(null);
