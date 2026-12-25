@@ -9,6 +9,7 @@ export type Product = {
   volume_ml: number;
   ingredients: string[];
   tags: string[];
+  recommendation_tags?: string[] | null;
   description: string;
   image_url?: string | null;
   source_url?: string | null;

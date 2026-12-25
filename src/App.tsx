@@ -16,6 +16,21 @@ type Tab = "home" | "scan" | "url" | "compare" | "recommend" | "saved";
 const PAGE_SIZE = 18;
 type SortOrder = "default" | "price-asc" | "price-desc" | "brand-asc";
 
+function recommendationTags(p: Product): string[] {
+  return Array.from(new Set([...(p.recommendation_tags ?? []), ...(p.tags ?? [])]));
+}
+
+function matchesGoal(p: Product, goal: string): boolean {
+  const aliases: Record<string, string[]> = {
+    "控油": ["控油", "油性肌", "吸附油脂"],
+    "提亮": ["提亮", "亮采", "暗沉肌"],
+    "抗老": ["抗老", "緊緻保養"],
+    "毛孔保養": ["毛孔保養"],
+    "角質調理": ["角質調理", "去角質"]
+  };
+  return recommendationTags(p).some(tag => (aliases[goal] ?? [goal]).includes(tag));
+}
+
 function brandKey(value: string): string {
   return value.trim().toLowerCase();
 }
@@ -42,12 +57,7 @@ export default function App() {
 
 const [allProducts,setProducts] = useState<Product[]>(demoProducts);
 
-const products = useMemo(
-  () => allProducts.filter(
-    p => getVerifiedOfficialPrice(p) !== null
-  ),
-  [allProducts]
-);
+const products = allProducts;
   const [tab,setTab] = useState<Tab>("home");
   const [query,setQuery] = useState("");
   const [category,setCategory] = useState("全部");
@@ -124,7 +134,7 @@ const products = useMemo(
   const filtered = useMemo(()=>sortCatalog(products.filter(p=>
     (category==="全部" || p.category===category) &&
     (!brandFilter || brandKey(p.brand)===brandFilter) &&
-    `${p.brand} ${p.name} ${p.name_zh ?? ""} ${p.country} ${p.category} ${p.ingredients.join(" ")} ${p.tags.join(" ")}`.toLowerCase().includes(query.trim().toLowerCase())
+    `${p.brand} ${p.name} ${p.name_zh ?? ""} ${p.country} ${p.category} ${p.ingredients.join(" ")} ${recommendationTags(p).join(" ")}`.toLowerCase().includes(query.trim().toLowerCase())
   ),sortOrder),[products,category,query,brandFilter,sortOrder]);
   const filtersActive = Boolean(query || category!=="全部" || brandFilter || sortOrder!=="default");
 
@@ -145,10 +155,11 @@ const products = useMemo(
     : null;
 
   const candidates = products.filter(p => {
+  if (!matchesGoal(p, goal)) return false;
   const price = getVerifiedOfficialPrice(p);
 
-  if (budget === "不限") return true;
   if (price === null) return false;
+  if (budget === "不限") return true;
 
   return (
     (budget === "500 以下" && price <= 500) ||
@@ -185,7 +196,7 @@ const products = useMemo(
     name_zh: p.name_zh,
     category: p.category,
     ingredients: p.ingredients,
-    tags: p.tags,
+    tags: recommendationTags(p),
     description: p.description,
     size_text: getProductSize(p).label,
     price_twd: getVerifiedOfficialPrice(p),
@@ -672,7 +683,7 @@ const products = useMemo(
                     <select disabled={recLoading}
                       value={goal}
                       onChange={e=>setGoal(e.target.value)}>
-                      {["保濕","舒緩","提亮","控油","修護","抗老","防曬"].map(x=>
+                      {["保濕","舒緩","提亮","控油","修護","抗老","防曬","毛孔保養","角質調理"].map(x=>
                         <option key={x}>{x}</option>
                       )}
                     </select>
@@ -736,8 +747,9 @@ const products = useMemo(
                   </button>
                 </div>
 
+                {candidates.length>0 && <p className="muted">符合需求及價格驗證條件：{candidates.length} 項商品</p>}
                 {!candidates.length&&
-                  <Empty text="目前沒有符合預算的商品，請調整預算。"/>
+                  <Empty text="目前沒有同時符合保養需求、預算及官網價格驗證條件的商品，請調整需求或預算。"/>
                 }
 
                 {recError&&<p className="error">{recError}</p>}
@@ -887,7 +899,7 @@ function ProductCard({
         <small>{getProductSize(p).label} · {productUnitPriceLabel(p)}</small>
 
         <div className="tag-row">
-          {p.tags.slice(0,2).map(t=>
+          {recommendationTags(p).slice(0,2).map(t=>
             <span className="tag" key={t}>{t}</span>
           )}
         </div>
@@ -1038,7 +1050,7 @@ function SmartCompare({products}:{products:Product[]}) {
     name_zh: p.name_zh,
     category: p.category,
     ingredients: p.ingredients,
-    tags: p.tags,
+    tags: recommendationTags(p),
     spec: getProductSize(p).label,
     price_twd: getVerifiedOfficialPrice(p),
     unit_price_twd: getVerifiedOfficialPrice(p) !== null
@@ -1682,7 +1694,7 @@ function ProductDetailContent({product}: {product: IngredientProduct}) {
           </p>
 
           <div className="tag-row">
-            {product.tags.map(t =>
+            {recommendationTags(product).map(t =>
               <span className="tag" key={t}>
                 {t}
               </span>
