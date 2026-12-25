@@ -1282,6 +1282,8 @@ function ingredientDescription(product: IngredientProduct): string {
     .trim();
 }
 
+import { ingredientProfile } from "./ingredientBenefits";
+
 function ProductDetailContent({product}: {product: IngredientProduct}) {
   const [ai,setAi] = useState<AIResult|null>(null);
   const [loading,setLoading] = useState(false);
@@ -1290,143 +1292,922 @@ function ProductDetailContent({product}: {product: IngredientProduct}) {
   const [filter,setFilter] = useState("全部");
   const [openIngredients,setOpenIngredients] = useState<string[]>([]);
   const [expandedNotes,setExpandedNotes] = useState(false);
-  const ingredients = (Array.isArray(product.ingredients) ? product.ingredients : []).filter(
-    (x): x is string => typeof x === "string" && Boolean(x.trim()));
+
+  const ingredients = (
+    Array.isArray(product.ingredients)
+      ? product.ingredients
+      : []
+  ).filter(
+    (x): x is string =>
+      typeof x === "string" && Boolean(x.trim())
+  );
+
   const isTool = product.category === "美妝工具";
   const source = safeHttpsUrl(product.ingredient_source_url);
-  const groups = INGREDIENT_GROUPS.map(g=>g.label).filter(g=>ingredients.some(x=>ingredientGroup(x)===g));
-  const filtered = filter === "全部" ? ingredients : filter === "其他" ? ingredients.filter(x=>!ingredientGroup(x)) :
-    ingredients.filter(x=>ingredientGroup(x)===filter);
-  const visible = showAll ? filtered : filtered.slice(0,8);
-  const flagged = ingredients.filter(x=>["酸類成分","香料","維生素 A 類"].includes(ingredientGroup(x) ?? ""));
-  const aliases = new Set(ingredients.flatMap(ingredientAliases));
-  const returned = Array.isArray(ai?.ingredient_explanations) ? ai.ingredient_explanations : [];
-  const explanations = returned.filter(x=>typeof x?.name === "string" && ingredientAliases(x.name).some(a=>aliases.has(a)));
-  const hiddenCount = returned.length - explanations.length;
+
+  const groups = [
+    ...new Set(
+      ingredients.flatMap(x => ingredientProfile(x).tags)
+    )
+  ];
+
+  const filtered = filter === "全部"
+    ? ingredients
+    : ingredients.filter(x =>
+        ingredientProfile(x).tags.includes(filter)
+      );
+
+  const visible = showAll
+    ? filtered
+    : filtered.slice(0,8);
+
+  const flagged = ingredients.filter(x =>
+    ingredientProfile(x).tags.some(t =>
+      ["去角質","香氣修飾","維生素 A 類"].includes(t)
+    ) ||
+    ["酸類成分","香料","維生素 A 類"].includes(
+      ingredientGroup(x) ?? ""
+    )
+  );
+
+  const aliases = new Set(
+    ingredients.flatMap(ingredientAliases)
+  );
+
+  const returned = Array.isArray(ai?.ingredient_explanations)
+    ? ai.ingredient_explanations
+    : [];
+
+  const explanations = returned.filter(x =>
+    typeof x?.name === "string" &&
+    ingredientAliases(x.name).some(a => aliases.has(a))
+  );
+
+  const hiddenCount =
+    returned.length - explanations.length;
 
   async function analyze() {
-    setLoading(true); setError(""); setAi(null); setOpenIngredients([]); setExpandedNotes(false);
+    setLoading(true);
+    setError("");
+    setAi(null);
+    setOpenIngredients([]);
+    setExpandedNotes(false);
+
     try {
-      const result = await callBeautyAI("analyze_product", {product});
-      if (!result || typeof result.summary !== "string") throw new Error("AI 回傳格式不正確，請重新分析。");
+      const result = await callBeautyAI(
+        "analyze_product",
+        {product}
+      );
+
+      if (!result || typeof result.summary !== "string") {
+        throw new Error("AI 回傳格式不正確，請重新分析。");
+      }
+
       setAi(result as AIResult);
+
     } catch(e) {
-      setError(e instanceof Error ? e.message : "AI 分析暫時無法使用。");
-    } finally { setLoading(false); }
+      setError(
+        e instanceof Error
+          ? e.message
+          : "AI 分析暫時無法使用。"
+      );
+    } finally {
+      setLoading(false);
+    }
   }
 
-  return <div className="beauty-detail-content">
-    <style>{`
-      .beauty-detail-content{display:grid;gap:16px}
-      .beauty-detail-content .bd-info{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:24px}
-      .beauty-detail-content .bd-info>div{min-width:0}
-      .beauty-detail-content .bd-info>div+div{border-left:1px solid #e5e8df;padding-left:24px}
-      .beauty-detail-content .bd-title{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
-      .beauty-detail-content .bd-title h3,.beauty-detail-content .bd-title h4{margin:0}
-      .beauty-detail-content .bd-status{font-size:11px;background:#e9efe4;color:#52674f;padding:5px 10px;border-radius:999px;font-weight:600}
-      .beauty-detail-content .bd-filters{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
-      .beauty-detail-content .bd-filter{border:1px solid #dfe5db;background:#fff;color:#516852;border-radius:20px;padding:6px 10px;font:inherit;font-size:12px;cursor:pointer}
-      .beauty-detail-content .bd-filter[aria-pressed=true]{background:#627b66;color:#fff;border-color:#627b66}
-      .beauty-detail-content .bd-ingredients{display:grid;gap:7px}
-      .beauty-detail-content .bd-ingredient{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 11px;background:#f5f6f1;border-radius:9px;font-size:13px;color:#34483a}
-      .beauty-detail-content .bd-ingredient>span:first-child{overflow-wrap:anywhere;min-width:0;line-height:1.5}
-      .beauty-detail-content .bd-group{font-size:11px;color:#4e654e;background:#e1e9db;white-space:nowrap;padding:4px 7px;border-radius:6px}
-      .beauty-detail-content .bd-link{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:#4f6d51;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere;max-width:100%}
-      .beauty-detail-content .bd-source{border:1px solid #e1e6db;border-radius:10px;padding:12px;margin-top:16px;background:#f7f9f5}
-      .beauty-detail-content .bd-source p,.beauty-detail-content .bd-caution p{margin:6px 0 0;font-size:12px;line-height:1.7}
-      .beauty-detail-content .bd-caution{margin-top:12px;background:#fbf7ee;border:1px solid #eee3cd;padding:12px;border-radius:10px;color:#665735}
-      .beauty-detail-content .bd-caution p{color:#665735}
-      .beauty-detail-content .bd-header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
-      .beauty-detail-content .bd-header .primary{width:auto;min-width:160px;flex-shrink:0}
-      .beauty-detail-content .bd-header p{margin:6px 0 0}
-      .beauty-detail-content .bd-ai-result{border-top:1px solid #dfe5db;margin-top:16px;padding-top:16px}
-      .beauty-detail-content .bd-ai-summary{background:#fff;border:1px solid #e1e6db;padding:12px 14px;border-radius:12px;margin-bottom:18px}
-      .beauty-detail-content .bd-ai-summary p{margin:8px 0 0}
-      .beauty-detail-content .bd-explains{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:10px}
-      .beauty-detail-content .bd-explain{background:#fff;border:1px solid #e0e6db;border-radius:10px;overflow:hidden;min-width:0}
-      .beauty-detail-content .bd-expand{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:13px;width:100%;border:0;background:none;color:#34483a;cursor:pointer;text-align:left;font:inherit;font-weight:600}
-      .beauty-detail-content .bd-expand span:first-child{min-width:0;overflow-wrap:anywhere}
-      .beauty-detail-content .bd-expand-body{padding:0 13px 13px}
-      .beauty-detail-content .bd-expand-body p{margin:0 0 8px}
-      .beauty-detail-content .bd-expand-body small{font-size:12px;color:#68736b;line-height:1.6;display:block}
-      .beauty-detail-content .bd-footer{margin-top:16px;border-top:1px solid #dfe5db;padding-top:12px}
-      .beauty-detail-content .bd-footer p,.beauty-detail-content .bd-footer li{font-size:12px;color:#69766a;line-height:1.7}
-      .beauty-detail-content .bd-disclaimer{display:block;line-height:1.6;font-size:11px;color:#69766a;margin-top:14px}
-      @media(max-width:760px){.beauty-detail-content .bd-info{grid-template-columns:1fr;gap:18px}.beauty-detail-content .bd-info>div+div{border-left:0;border-top:1px solid #e5e8df;padding:18px 0 0}.beauty-detail-content .bd-explains{grid-template-columns:1fr}.beauty-detail-content .bd-header{flex-direction:column}.beauty-detail-content .bd-header .primary{width:100%}}
-    `}</style>
-    <article className="panel bd-info">
-      <div>
-        <h3>商品資訊</h3>
-        <p>{ingredientDescription(product)||"尚未提供商品介紹。"}</p>
-        <div className="tag-row">{product.tags.map(t=><span className="tag" key={t}>{t}</span>)}</div>
-        <p className="muted">商品單位價格：{productUnitPriceLabel(product)}</p>
-        {isCatalogSnapshot(product)&&<p className="hint">台幣為固定示範匯率估算，實際價格與規格以官網為準。</p>}
-        <div className="bd-source">
-          <strong>成分資料來源與版本</strong>
-          <p>{product.ingredient_scope?.trim() || (isTool ? "本項為美妝工具，不適用化妝品配方成分。" : "尚未提供成分來源或版本細節。")}</p>
-          {source ? <p><a className="bd-link" href={source} target="_blank" rel="noopener noreferrer"><Globe size={14}/> 查看成分來源頁面</a></p> :
-            !isTool && <p className="muted">未提供可開啟的成分來源連結。</p>}
-        </div>
-      </div>
-      <div>
-        <div className="bd-title">
-          <h3>主要成分</h3>
-          <span className="bd-status">{isTool ? "不適用" : ingredients.length ? `已整理 ${ingredients.length} 項 · 部分摘錄` : "資料不足"}</span>
-        </div>
-        {isTool ? <p>本項為美妝工具，材質請以原廠包裝為準。</p> : ingredients.length ? <>
-          <p className="hint">標籤表示成分常見配方用途，不代表商品效果、含量或安全性；未分類成分可閱讀 AI 解析。</p>
-          <div className="bd-filters" aria-label="成分分類">
-            {["全部",...groups,...(ingredients.some(x=>!ingredientGroup(x))?["其他"]:[])].map(g=>
-              <button type="button" key={g} className="bd-filter" aria-pressed={filter===g} onClick={()=>{setFilter(g);setShowAll(false)}}>{g}</button>)}
+  return (
+    <div className="beauty-detail-content">
+
+      <style>{`
+        .beauty-detail-content {
+          display:grid;
+          gap:16px;
+        }
+
+        .beauty-detail-content .bd-info {
+          display:grid;
+          grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);
+          gap:24px;
+        }
+
+        .beauty-detail-content .bd-info>div {
+          min-width:0;
+        }
+
+        .beauty-detail-content .bd-info>div+div {
+          border-left:1px solid #e5e8df;
+          padding-left:24px;
+        }
+
+        .beauty-detail-content .bd-title {
+          display:flex;
+          align-items:center;
+          justify-content:space-between;
+          gap:10px;
+          flex-wrap:wrap;
+          margin-bottom:10px;
+        }
+
+        .beauty-detail-content .bd-title h3,
+        .beauty-detail-content .bd-title h4 {
+          margin:0;
+        }
+
+        .beauty-detail-content .bd-status {
+          font-size:11px;
+          background:#e9efe4;
+          color:#52674f;
+          padding:5px 10px;
+          border-radius:999px;
+          font-weight:600;
+        }
+
+        .beauty-detail-content .bd-filters {
+          display:flex;
+          flex-wrap:wrap;
+          gap:6px;
+          margin:12px 0;
+        }
+
+        .beauty-detail-content .bd-filter {
+          border:1px solid #dfe5db;
+          background:#fff;
+          color:#516852;
+          border-radius:20px;
+          padding:6px 10px;
+          font:inherit;
+          font-size:12px;
+          cursor:pointer;
+        }
+
+        .beauty-detail-content .bd-filter[aria-pressed=true] {
+          background:#627b66;
+          color:#fff;
+          border-color:#627b66;
+        }
+
+        .beauty-detail-content .bd-ingredients {
+          display:grid;
+          gap:10px;
+        }
+
+        .beauty-detail-content .bd-ingredient {
+          display:grid;
+          gap:9px;
+          padding:14px;
+          background:#f5f6f1;
+          border-radius:12px;
+          font-size:13px;
+          color:#34483a;
+        }
+
+        .beauty-detail-content .bd-ingredient>strong {
+          overflow-wrap:anywhere;
+          min-width:0;
+          line-height:1.5;
+          font-size:14px;
+        }
+
+        .beauty-detail-content .bd-ingredient-tags {
+          display:flex;
+          flex-wrap:wrap;
+          gap:6px;
+        }
+
+        .beauty-detail-content .bd-ingredient p {
+          font-size:13px;
+          line-height:1.8;
+          color:#56665a;
+          margin:0;
+        }
+
+        .beauty-detail-content .bd-group {
+          font-size:12px;
+          font-weight:500;
+          color:#4e654e;
+          background:#e1e9db;
+          padding:5px 9px;
+          border-radius:6px;
+        }
+
+        .beauty-detail-content .bd-group.bd-pending {
+          background:#f0e7d5;
+          color:#735d31;
+        }
+
+        .beauty-detail-content .bd-link {
+          display:inline-flex;
+          align-items:center;
+          gap:6px;
+          font-size:13px;
+          font-weight:600;
+          color:#4f6d51;
+          text-decoration:underline;
+          text-underline-offset:3px;
+          overflow-wrap:anywhere;
+          max-width:100%;
+        }
+
+        .beauty-detail-content .bd-source {
+          border:1px solid #e1e6db;
+          border-radius:10px;
+          padding:12px;
+          margin-top:16px;
+          background:#f7f9f5;
+        }
+
+        .beauty-detail-content .bd-source p,
+        .beauty-detail-content .bd-caution p {
+          margin:6px 0 0;
+          font-size:12px;
+          line-height:1.7;
+        }
+
+        .beauty-detail-content .bd-caution {
+          margin-top:12px;
+          background:#fbf7ee;
+          border:1px solid #eee3cd;
+          padding:12px;
+          border-radius:10px;
+          color:#665735;
+        }
+
+        .beauty-detail-content .bd-caution p {
+          color:#665735;
+        }
+
+        .beauty-detail-content .bd-header {
+          display:flex;
+          align-items:flex-start;
+          justify-content:space-between;
+          gap:16px;
+        }
+
+        .beauty-detail-content .bd-header .primary {
+          width:auto;
+          min-width:160px;
+          flex-shrink:0;
+        }
+
+        .beauty-detail-content .bd-header p {
+          margin:6px 0 0;
+        }
+
+        .beauty-detail-content .bd-ai-result {
+          border-top:1px solid #dfe5db;
+          margin-top:16px;
+          padding-top:16px;
+        }
+
+        .beauty-detail-content .bd-ai-summary {
+          background:#fff;
+          border:1px solid #e1e6db;
+          border-radius:12px;
+          padding:12px 14px;
+          margin-bottom:18px;
+        }
+
+        .beauty-detail-content .bd-ai-summary p {
+          margin:8px 0 0;
+        }
+
+        .beauty-detail-content .bd-explains {
+          display:grid;
+          grid-template-columns:repeat(2,minmax(0,1fr));
+          align-items:start;
+          gap:10px;
+        }
+
+        .beauty-detail-content .bd-explain {
+          background:#fff;
+          border:1px solid #e0e6db;
+          border-radius:10px;
+          overflow:hidden;
+          min-width:0;
+        }
+
+        .beauty-detail-content .bd-expand {
+          display:flex;
+          align-items:center;
+          justify-content:space-between;
+          gap:8px;
+          padding:13px;
+          width:100%;
+          border:0;
+          background:none;
+          color:#34483a;
+          cursor:pointer;
+          text-align:left;
+          font:inherit;
+          font-weight:600;
+        }
+
+        .beauty-detail-content .bd-expand span:first-child {
+          min-width:0;
+          overflow-wrap:anywhere;
+        }
+
+        .beauty-detail-content .bd-expand-body {
+          padding:0 13px 13px;
+        }
+
+        .beauty-detail-content .bd-expand-body p {
+          margin:0 0 8px;
+        }
+
+        .beauty-detail-content .bd-expand-body small {
+          font-size:12px;
+          color:#68736b;
+          line-height:1.6;
+          display:block;
+        }
+
+        .beauty-detail-content .bd-footer {
+          margin-top:16px;
+          border-top:1px solid #dfe5db;
+          padding-top:12px;
+        }
+
+        .beauty-detail-content .bd-footer p,
+        .beauty-detail-content .bd-footer li {
+          font-size:12px;
+          color:#69766a;
+          line-height:1.7;
+        }
+
+        .beauty-detail-content .bd-disclaimer {
+          display:block;
+          line-height:1.6;
+          font-size:11px;
+          color:#69766a;
+          margin-top:14px;
+        }
+
+        @media(max-width:760px) {
+
+          .beauty-detail-content .bd-info {
+            grid-template-columns:1fr;
+            gap:18px;
+          }
+
+          .beauty-detail-content .bd-info>div+div {
+            border-left:0;
+            border-top:1px solid #e5e8df;
+            padding:18px 0 0;
+          }
+
+          .beauty-detail-content .bd-explains {
+            grid-template-columns:1fr;
+          }
+
+          .beauty-detail-content .bd-header {
+            flex-direction:column;
+          }
+
+          .beauty-detail-content .bd-header .primary {
+            width:100%;
+          }
+        }
+      `}</style>
+
+      <article className="panel bd-info">
+
+        <div>
+          <h3>商品資訊</h3>
+
+          <p>
+            {ingredientDescription(product) ||
+              "尚未提供商品介紹。"}
+          </p>
+
+          <div className="tag-row">
+            {product.tags.map(t =>
+              <span className="tag" key={t}>
+                {t}
+              </span>
+            )}
           </div>
-          <div className="bd-ingredients">
-            {visible.map((x,i)=><div className="bd-ingredient" key={`${x}-${i}`}><span>{x}</span>{ingredientGroup(x)&&<span className="bd-group">{ingredientGroup(x)}</span>}</div>)}
+
+          <p className="muted">
+            商品單位價格：
+            {productUnitPriceLabel(product)}
+          </p>
+
+          {getVerifiedOfficialPrice(product) !== null
+            ? (
+              <p className="hint">
+                單價依已核對的官網價格及規格計算，
+                非即時報價。
+              </p>
+            )
+            : isCatalogSnapshot(product) && (
+              <p className="hint">
+                尚未核對官網價格，暫不提供官網單價。
+              </p>
+            )
+          }
+
+          <div className="bd-source">
+
+            <strong>成分資料來源與版本</strong>
+
+            <p>
+              {product.ingredient_scope?.trim() ||
+                (isTool
+                  ? "本項為美妝工具，不適用化妝品配方成分。"
+                  : "尚未提供成分來源或版本細節。")}
+            </p>
+
+            {source ? (
+
+              <p>
+                <a
+                  className="bd-link"
+                  href={source}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <Globe size={14}/>
+                  查看成分來源頁面
+                </a>
+              </p>
+
+            ) : !isTool && (
+
+              <p className="muted">
+                未提供可開啟的成分來源連結。
+              </p>
+
+            )}
+
           </div>
-          {filtered.length>8&&<button className="bd-filter" style={{marginTop:8}} type="button" onClick={()=>setShowAll(v=>!v)}>{showAll?"收合成分":`顯示全部 ${filtered.length} 項成分`}</button>}
-          <div className="bd-caution">
-            <strong>配方注意事項</strong>
-            {flagged.length>0&&<p>已列出的香料、酸類或維生素 A 類成分：{flagged.join("、")}。請查閱完整成分表及原廠使用標示；實際用途取決於配方與濃度。</p>}
-            <p>目前僅為部分成分摘錄，未列出不代表不含有，也無法據此保證適合任何膚質。</p>
-          </div>
-        </> : <p>尚未提供可核對的主要成分。</p>}
-      </div>
-    </article>
-    <article className="panel ai-panel">
-      <div className="bd-header">
-        <div><div className="panel-title"><Sparkles size={18}/><h3>Gemini AI 商品解析</h3></div><p className="muted">了解商品重點、成分用途與使用提醒。</p></div>
-        <button className="primary" disabled={loading||!hasSupabase} onClick={analyze}>
-          {loading?<><Loader2 className="spin" size={16}/> 分析中</>:<><WandSparkles size={16}/> {ai?"重新 AI 分析":"開始 AI 分析"}</>}
-        </button>
-      </div>
-      {!hasSupabase&&<p className="hint">設定 Supabase 與 Edge Function 後即可啟用真實 AI。</p>}
-      {error&&<p className="error" role="alert"><AlertCircle size={15}/>{error}</p>}
-      {loading&&<p role="status" className="muted">正在整理商品資訊，請稍候。</p>}
-      {ai&&<div className="bd-ai-result">
-        <div className="bd-ai-summary"><h4 style={{margin:0}}>商品摘要</h4><p>{ai.summary}</p></div>
-        {!isTool&&<><div className="bd-title">
-          <h4>成分解析（{explanations.length} 項）</h4>
-          {explanations.length>0&&<button className="bd-filter" type="button" onClick={()=>setOpenIngredients(openIngredients.length===explanations.length?[]:explanations.map((x,i)=>`${x.name}-${i}`))}>{openIngredients.length===explanations.length?"全部收合":"全部展開"}</button>}
         </div>
-        {explanations.length>0?<div className="bd-explains">
-          {explanations.map((x,i)=>{
-            const id=`${x.name}-${i}`;
-            const expanded=openIngredients.includes(id);
-            return <div className="bd-explain" key={id}>
-              <button className="bd-expand" type="button" aria-expanded={expanded} onClick={()=>setOpenIngredients(old=>expanded?old.filter(v=>v!==id):[...old,id])}><span>{x.name}</span><span aria-hidden="true">{expanded?"−":"+"}</span></button>
-              {expanded&&<div className="bd-expand-body"><p>{x.purpose}</p>{x.caveat&&<small>注意事項：{x.caveat}</small>}</div>}
+
+        <div>
+
+          <div className="bd-title">
+
+            <h3>主要成分與功效</h3>
+
+            <span className="bd-status">
+              {isTool
+                ? "不適用"
+                : ingredients.length
+                  ? `已整理 ${ingredients.length} 項 · 部分摘錄`
+                  : "資料不足"}
+            </span>
+
+          </div>
+
+          {isTool ? (
+
+            <p>
+              本項為美妝工具，材質請以原廠包裝為準。
+            </p>
+
+          ) : ingredients.length ? (
+
+            <>
+
+              <p className="hint">
+                每項成分均顯示常見保養用途或配方功能，
+                可依需求進行篩選。
+                研究及配方用途不等同已證實的商品功效。
+              </p>
+
+              <div
+                className="bd-filters"
+                aria-label="成分功效分類"
+              >
+
+                {["全部", ...groups].map(g => (
+
+                  <button
+                    type="button"
+                    key={g}
+                    className="bd-filter"
+                    aria-pressed={filter === g}
+                    onClick={() => {
+                      setFilter(g);
+                      setShowAll(false);
+                    }}
+                  >
+                    {g}
+                  </button>
+
+                ))}
+
+              </div>
+
+              <div className="bd-ingredients">
+
+                {visible.map((x,i) => {
+
+                  const profile = ingredientProfile(x);
+
+                  return (
+
+                    <div
+                      className="bd-ingredient"
+                      key={`${x}-${i}`}
+                    >
+
+                      <strong>{x}</strong>
+
+                      <div className="bd-ingredient-tags">
+
+                        {profile.tags.map(tag => (
+
+                          <span
+                            key={tag}
+                            className={`bd-group${
+                              tag === "用途待核對" ||
+                              tag.includes("研究") ||
+                              tag.includes("配方用途")
+                                ? " bd-pending"
+                                : ""
+                            }`}
+                          >
+                            {tag}
+                          </span>
+
+                        ))}
+
+                      </div>
+
+                      <p>{profile.description}</p>
+
+                    </div>
+
+                  );
+
+                })}
+
+              </div>
+
+              {filtered.length > 8 && (
+
+                <button
+                  className="bd-filter"
+                  style={{marginTop:8}}
+                  type="button"
+                  onClick={() => setShowAll(v => !v)}
+                >
+                  {showAll
+                    ? "收合成分"
+                    : `顯示全部 ${filtered.length} 項成分`}
+                </button>
+
+              )}
+
+              <p className="hint">
+
+                一般成分用途參考：
+
+                <a
+                  className="bd-link"
+                  href="https://cosmileeurope.eu/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  COSMILE
+                </a>
+
+                {" · "}
+
+                <a
+                  className="bd-link"
+                  href="https://single-market-economy.ec.europa.eu/sectors/cosmetics/cosmetic-ingredient-database_en"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  CosIng
+                </a>
+
+                。非逐項成分臨床驗證。
+
+              </p>
+
+              <div className="bd-caution">
+
+                <strong>配方注意事項</strong>
+
+                {flagged.length > 0 && (
+
+                  <p>
+                    已列出的香料、酸類或維生素 A 類成分：
+                    {flagged.join("、")}。
+                    請查閱完整成分表及原廠使用標示；
+                    實際用途取決於配方與濃度。
+                  </p>
+
+                )}
+
+                <p>
+                  目前僅為部分成分摘錄，
+                  未列出不代表不含有，
+                  也無法據此保證適合任何膚質。
+                </p>
+
+              </div>
+
+            </>
+
+          ) : (
+
+            <p>尚未提供可核對的主要成分。</p>
+
+          )}
+
+        </div>
+
+      </article>
+
+      <article className="panel ai-panel">
+
+        <div className="bd-header">
+
+          <div>
+
+            <div className="panel-title">
+              <Sparkles size={18}/>
+              <h3>Gemini AI 商品解析</h3>
             </div>
-          })}
-        </div>:<p className="hint">目前未取得能與商品成分資料對應的解析。</p>}
-        {hiddenCount>0&&<p className="hint">另有 {hiddenCount} 項 AI 回傳成分名稱無法直接與已列出資料核對，暫不顯示。</p>}</>}
-        <div className="bd-footer">
-          <button type="button" className="bd-expand" aria-expanded={expandedNotes} onClick={()=>setExpandedNotes(v=>!v)}><span>使用提醒與可能符合的需求</span><span aria-hidden="true">{expandedNotes?"−":"+"}</span></button>
-          {expandedNotes&&<div className="bd-expand-body">
-            {Array.isArray(ai.suitability)&&ai.suitability.length>0&&<><h4>可能符合的需求</h4><div className="tag-row">{ai.suitability.map((x,i)=><span className="tag" key={i}>{x}</span>)}</div></>}
-            {Array.isArray(ai.usage_notes)&&ai.usage_notes.length>0?<ul>{ai.usage_notes.map((x,i)=><li key={i}>{x}</li>)}</ul>:<p>請依商品原廠標示使用。</p>}
-          </div>}
+
+            <p className="muted">
+              了解商品重點、成分用途與使用提醒。
+            </p>
+
+          </div>
+
+          <button
+            className="primary"
+            disabled={loading || !hasSupabase}
+            onClick={analyze}
+          >
+
+            {loading ? (
+
+              <>
+                <Loader2 className="spin" size={16}/>
+                分析中
+              </>
+
+            ) : (
+
+              <>
+                <WandSparkles size={16}/>
+                {ai ? "重新 AI 分析" : "開始 AI 分析"}
+              </>
+
+            )}
+
+          </button>
+
         </div>
-        <small className="bd-disclaimer">{ai.disclaimer || "AI 分析僅供選購參考，非醫療建議。"} 成分為部分資料，請以實品標示為準。</small>
-      </div>}
-    </article>
-  </div>;
+
+        {!hasSupabase && (
+
+          <p className="hint">
+            設定 Supabase 與 Edge Function 後即可啟用 AI。
+          </p>
+
+        )}
+
+        {error && (
+
+          <p className="error" role="alert">
+            <AlertCircle size={15}/>
+            {error}
+          </p>
+
+        )}
+
+        {loading && (
+
+          <p role="status" className="muted">
+            正在整理商品資訊，請稍候。
+          </p>
+
+        )}
+
+        {ai && (
+
+          <div className="bd-ai-result">
+
+            <div className="bd-ai-summary">
+
+              <h4 style={{margin:0}}>
+                商品摘要
+              </h4>
+
+              <p>{ai.summary}</p>
+
+            </div>
+
+            {!isTool && (
+
+              <>
+
+                <div className="bd-title">
+
+                  <h4>
+                    成分解析（{explanations.length} 項）
+                  </h4>
+
+                  {explanations.length > 0 && (
+
+                    <button
+                      className="bd-filter"
+                      type="button"
+                      onClick={() =>
+                        setOpenIngredients(
+                          openIngredients.length === explanations.length
+                            ? []
+                            : explanations.map(
+                                (x,i) => `${x.name}-${i}`
+                              )
+                        )
+                      }
+                    >
+                      {openIngredients.length === explanations.length
+                        ? "全部收合"
+                        : "全部展開"}
+                    </button>
+
+                  )}
+
+                </div>
+
+                {explanations.length > 0 ? (
+
+                  <div className="bd-explains">
+
+                    {explanations.map((x,i) => {
+
+                      const id = `${x.name}-${i}`;
+
+                      const expanded =
+                        openIngredients.includes(id);
+
+                      return (
+
+                        <div
+                          className="bd-explain"
+                          key={id}
+                        >
+
+                          <button
+                            className="bd-expand"
+                            type="button"
+                            aria-expanded={expanded}
+                            onClick={() =>
+                              setOpenIngredients(old =>
+                                expanded
+                                  ? old.filter(v => v !== id)
+                                  : [...old,id]
+                              )
+                            }
+                          >
+
+                            <span>{x.name}</span>
+
+                            <span aria-hidden="true">
+                              {expanded ? "−" : "+"}
+                            </span>
+
+                          </button>
+
+                          {expanded && (
+
+                            <div className="bd-expand-body">
+
+                              <p>{x.purpose}</p>
+
+                              {x.caveat && (
+                                <small>
+                                  注意事項：{x.caveat}
+                                </small>
+                              )}
+
+                            </div>
+
+                          )}
+
+                        </div>
+
+                      );
+
+                    })}
+
+                  </div>
+
+                ) : (
+
+                  <p className="hint">
+                    目前未取得能與商品成分資料對應的解析。
+                  </p>
+
+                )}
+
+                {hiddenCount > 0 && (
+
+                  <p className="hint">
+                    另有 {hiddenCount} 項 AI 回傳成分名稱
+                    無法直接與已列出資料核對，暫不顯示。
+                  </p>
+
+                )}
+
+              </>
+
+            )}
+
+            <div className="bd-footer">
+
+              <button
+                type="button"
+                className="bd-expand"
+                aria-expanded={expandedNotes}
+                onClick={() => setExpandedNotes(v => !v)}
+              >
+
+                <span>
+                  使用提醒與可能符合的需求
+                </span>
+
+                <span aria-hidden="true">
+                  {expandedNotes ? "−" : "+"}
+                </span>
+
+              </button>
+
+              {expandedNotes && (
+
+                <div className="bd-expand-body">
+
+                  {Array.isArray(ai.suitability) &&
+                    ai.suitability.length > 0 && (
+
+                    <>
+
+                      <h4>可能符合的需求</h4>
+
+                      <div className="tag-row">
+
+                        {ai.suitability.map((x,i) => (
+
+                          <span className="tag" key={i}>
+                            {x}
+                          </span>
+
+                        ))}
+
+                      </div>
+
+                    </>
+
+                  )}
+
+                  {Array.isArray(ai.usage_notes) &&
+                    ai.usage_notes.length > 0 ? (
+
+                    <ul>
+
+                      {ai.usage_notes.map((x,i) => (
+                        <li key={i}>{x}</li>
+                      ))}
+
+                    </ul>
+
+                  ) : (
+
+                    <p>請依商品原廠標示使用。</p>
+
+                  )}
+
+                </div>
+
+              )}
+
+            </div>
+
+            <small className="bd-disclaimer">
+
+              {ai.disclaimer ||
+                "AI 分析僅供選購參考，非醫療建議。"}
+
+              成分為部分資料，請以實品標示為準。
+
+            </small>
+
+          </div>
+
+        )}
+
+      </article>
+
+    </div>
+  );
 }
