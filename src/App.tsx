@@ -1021,18 +1021,31 @@ function SmartCompare({products}:{products:Product[]}) {
     setError("");
 
     try {
-      const data=await callBeautyAI("compare_products",{
-        products: products.map(p=>({
-          ...p, spec: getProductSize(p).label,
-          unit_price_twd: getUnitPrice(p),
-          unit_price_unit: getProductSize(p).unit,
-          price_basis: productPriceBasis(p)
-        })),
-        preferences:{
-          ...(need.trim() ? {goal:need.trim()} : {}),
-          instruction:"所有台幣價格均為參考估算；僅同類別、同規格單位且同價格來源的商品可比較單價，不得把資料不足或不同單位直接排名。"
-        }
-      });
+      const data = await callBeautyAI("compare_products", {
+  products: products.map(p => ({
+    id: p.id,
+    brand: p.brand,
+    name: p.name,
+    name_zh: p.name_zh,
+    category: p.category,
+    ingredients: p.ingredients,
+    tags: p.tags,
+    spec: getProductSize(p).label,
+    price_twd: getVerifiedOfficialPrice(p),
+    unit_price_twd: getVerifiedOfficialPrice(p) !== null
+      ? getUnitPrice(p)
+      : null,
+    unit_price_unit: getProductSize(p).unit,
+    price_basis: productPriceBasis(p),
+    price_status: getVerifiedOfficialPrice(p) !== null
+      ? "官網價格已核對，非即時"
+      : "官網價格待核對"
+  })),
+  preferences: {
+    ...(need.trim() ? { goal: need.trim() } : {}),
+    instruction: "價格僅能使用已核對的 OLIVE YOUNG Global 台灣配送官網價格。若 price_twd 為 null，請標示官網價格待核對，不得自行估算、推測或引用其他價格。僅限同類別、同規格單位且價格基準一致的商品比較單價。資料不足時不得判定哪項商品較便宜或較划算。已核對價格並非即時報價，不包含運費及其他結帳優惠。成分資料可能不完整，不得推斷未列出的成分不存在。"
+  }
+});
 
       setResult(validateComparison(data,products));
 
