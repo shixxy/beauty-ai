@@ -1,3 +1,4 @@
+import { comparisonRules } from "./comparisonRules";
 import {
   useEffect,
   useState,
@@ -525,7 +526,7 @@ export default function CrossSourceCompare({
 
       const data = await callBeautyAI(
         "compare_cross_source_products",
-        { products, preferences: { instruction: "請嚴格遵守每項商品的 comparison_rule。區分原價、參考估算與示範價格。不比較不同規格單位的單價排名，未知規格不可捏造。" } }
+        { products, preferences: { instruction: "請嚴格遵守每項商品的 comparison_rule。區分原價、參考估算與示範價格。不比較不同規格單位的單價排名，未知規格不可捏造。" + comparisonRules } }
       );
 
       if (!isRecord(data) || !text(data.overview)) {
@@ -731,29 +732,35 @@ export default function CrossSourceCompare({
             <h4>主要成分與保養需求差異</h4>
             <p>{text(result.ingredient_comparison)}</p>
 
-            <h4>價格與容量分析</h4>
-            <p>{text(result.price_comparison)}</p>
-
-            <h4>個別商品優勢與限制</h4>
+            <h4>個別商品分析與適用建議</h4>
 
             <div className="compare-grid">
 
-              {records(result.products).map((p, i) => (
+              {records(result.products).map((p, i) => {
+                const item = products.find(x => x.id === p.product_id);
+                return (
                 <article className="panel" key={i}>
 
                   <h3>{nameFor(p.product_id)}</h3>
+                  <h4>價格與容量分析</h4>
+                  <p>{item?.price_label || "價格資料不足"} · {item?.size_label || (item?.size != null ? `${item.size} ${item.size_unit}` : "規格資料不足")}</p>
+                  <p>{item?.reference_price_twd != null ? `台幣參考價約 NT$${Math.round(item.reference_price_twd)}` : "台幣參考價資料不足"}</p>
+                  <p>{item?.reference_unit_price_twd != null ? `約 NT$${item.reference_unit_price_twd.toFixed(2)} / ${item.size_unit}` : "單價資料不足"}</p>
+                  <small>{item?.price_basis || "辨識價格僅供參考，非即時報價。"}</small>
 
                   <h4>商品優勢</h4>
                   <TextList value={p.strengths} />
 
-                  <h4>商品限制</h4>
+                  <h4>商品限制與不適用情況</h4>
                   <TextList value={p.limitations} />
 
-                  <h4>可能符合的需求</h4>
+                  <h4>適合膚質與使用需求</h4>
                   <TextList value={p.suitable_for} />
+                  <h4>使用提醒</h4>
+                  <TextList value={p.usage_notes} />
 
                 </article>
-              ))}
+              );})}
 
             </div>
 

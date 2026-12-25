@@ -1,3 +1,4 @@
+import { comparisonRules } from "./comparisonRules";
 import OfficialPrice from "./OfficialPrice";
 import CrossSourceCompare, { useExternalCompare } from "./CrossSourceCompare";
 import { useEffect, useMemo, useState } from "react";
@@ -1064,7 +1065,7 @@ function SmartCompare({products}:{products:Product[]}) {
   })),
   preferences: {
     ...(need.trim() ? { goal: need.trim() } : {}),
-    instruction: "價格僅能使用已核對的 OLIVE YOUNG Global 台灣配送官網價格。若 price_twd 為 null，請標示官網價格待核對，不得自行估算、推測或引用其他價格。僅限同類別、同規格單位且價格基準一致的商品比較單價。資料不足時不得判定哪項商品較便宜或較划算。已核對價格並非即時報價，不包含運費及其他結帳優惠。成分資料可能不完整，不得推斷未列出的成分不存在。"
+    instruction: "價格僅能使用已核對的 OLIVE YOUNG Global 台灣配送官網價格。若 price_twd 為 null，請標示官網價格待核對，不得自行估算、推測或引用其他價格。僅限同類別、同規格單位且價格基準一致的商品比較單價。資料不足時不得判定哪項商品較便宜或較划算。已核對價格並非即時報價，不包含運費及其他結帳優惠。成分資料可能不完整，不得推斷未列出的成分不存在。" + comparisonRules
   }
 });
 
@@ -1158,19 +1159,20 @@ function SmartCompare({products}:{products:Product[]}) {
           <h4>主要成分差異</h4>
           <p>{result.ingredient_comparison}</p>
 
-          <h4>膚質與保養需求分析</h4>
-          <p>{result.skin_comparison}</p>
-
-          <h4>價格與容量分析</h4>
-          <p>{result.price_comparison}</p>
-
-          <h4>個別商品優勢與限制</h4>
+          <h4>個別商品分析與適用建議</h4>
 
           <div className="compare-grid">
-            {result.products.map(p=>
-              <article className="panel" key={p.product_id}>
+            {result.products.map(p=>{
+              const item=products.find(x=>x.id===p.product_id)!;
+              const unitPrice=getUnitPrice(item);
+              const min=comparableUnitPrices(products) ? Math.min(...products.map(x=>getUnitPrice(x)!)) : null;
+              return <article className="panel" key={p.product_id}>
 
                 <h3>{name(p.product_id)}</h3>
+                <h4>價格與容量分析</h4>
+                <p>{productPriceLabel(item)} · {getProductSize(item).label}</p>
+                <p>{productUnitPriceLabel(item)}</p>
+                <p>{min !== null && unitPrice !== null ? (unitPrice === min ? "本次比較最低單位價格（可能並列）。" : `單位價格較本次最低高約 ${((unitPrice/min-1)*100).toFixed(1)}%。`) : "規格、類別或價格資料不足以進行單價排名。"}</p>
 
                 <CompareList
                   title="商品優勢"
@@ -1178,12 +1180,12 @@ function SmartCompare({products}:{products:Product[]}) {
                 />
 
                 <CompareList
-                  title="商品限制"
+                  title="商品限制與不適用情況"
                   items={p.limitations}
                 />
 
                 <CompareList
-                  title="可能符合的需求"
+                  title="適合膚質與使用需求"
                   items={p.suitable_for}
                 />
 
@@ -1192,8 +1194,8 @@ function SmartCompare({products}:{products:Product[]}) {
                   items={p.usage_notes}
                 />
 
-              </article>
-            )}
+              </article>;
+            })}
           </div>
 
           <h4>不同情境的選購建議</h4>
