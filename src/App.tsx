@@ -1248,7 +1248,16 @@ function ingredientGroup(name: string): string | null {
 function ingredientDescription(product: IngredientProduct): string {
   const raw = product.description ?? "";
   const scope = product.ingredient_scope?.trim() ?? "";
-  return scope && raw.startsWith(scope) ? raw.slice(scope.length).trim() : raw;
+
+  const description =
+    scope && raw.startsWith(scope)
+      ? raw.slice(scope.length).trim()
+      : raw;
+
+  return description
+    .replace(/美元價格為官網索引參考價[，,]台幣以固定示範匯率\s*32\s*估算[，,]非即時售價。?/g, "")
+    .replace(/台幣為固定示範匯率估算[，,]實際價格與規格以官網為準。?/g, "")
+    .trim();
 }
 
 function ProductDetailContent({product}: {product: IngredientProduct}) {
