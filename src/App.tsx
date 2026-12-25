@@ -38,7 +38,16 @@ const pb = getVerifiedOfficialPrice(b);
 }
 
 export default function App() {
-  const externalItems = useExternalCompare();  const [products,setProducts] = useState<Product[]>(demoProducts);
+  const externalItems = useExternalCompare();
+
+const [allProducts,setProducts] = useState<Product[]>(demoProducts);
+
+const products = useMemo(
+  () => allProducts.filter(
+    p => getVerifiedOfficialPrice(p) !== null
+  ),
+  [allProducts]
+);
   const [tab,setTab] = useState<Tab>("home");
   const [query,setQuery] = useState("");
   const [category,setCategory] = useState("全部");
