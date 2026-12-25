@@ -202,38 +202,98 @@ function makeExternalItem(
 function fromDatabase(p: Product): Item {
   const snapshot = isCatalogSnapshot(p);
   const spec = getProductSize(p);
-  const originalAmount = positive(p.price_amount);
-  const originalCurrency = text(p.price_currency).toUpperCase();
-  const useOriginal = snapshot && originalAmount !== null && /^[A-Z]{3}$/.test(originalCurrency);
-  const amount = useOriginal ? originalAmount : positive(p.price_twd);
-  const originalLabel = text(p.original_price);
+
+  const officialPrice = positive(p.official_price_twd);
+  const checked = Date.parse(p.official_price_checked_at || "");
+
+  let officialUrl = "";
+
+  try {
+    const url = new URL(p.official_price_source_url || "");
+
+    if (
+      url.origin === "https://global.oliveyoung.com" &&
+      !url.username &&
+      !url.password &&
+      url.pathname === "/product/detail" &&
+      Boolean(p.source_product_id) &&
+      url.searchParams.get("prdtNo") === p.source_product_id
+    ) {
+      officialUrl = url.toString();
+    }
+  } catch {
+    officialUrl = "";
+  }
+
+  const verified =
+    officialPrice !== null &&
+    ["manual_verified", "feed_verified"].includes(
+      p.official_price_status || ""
+    ) &&
+    p.source_name === "OLIVE YOUNG Global" &&
+    p.official_price_region === "TW" &&
+    Boolean(officialUrl) &&
+    Number.isFinite(checked) &&
+    checked <= Date.now();
+
+  const amount = verified ? officialPrice : null;
+
+  const variant = text(p.official_price_variant);
+
+  const sameSize =
+    verified &&
+    spec.value !== null &&
+    Boolean(spec.unit) &&
+    variant.trim() === spec.label.trim();
+
   return {
     id: `database-${p.id}`,
-    // Keep the source_type supported by the existing Edge Function.
-    // Additional metadata distinguishes sourced snapshots from demo values.
     source_type: "database_demo",
-    source_label: snapshot ? "OLIVE YOUNG 商品參考資料" : "示範／待核對商品",
-    catalog_status: snapshot ? "source_snapshot" : "unverified",
-    price_basis: useOriginal ? "官網索引參考價，使用查得參考匯率重新估算" : "資料庫示範或固定匯率估算價",
+    source_label: verified
+      ? "OLIVE YOUNG 官網已核對價格"
+      : snapshot
+        ? "OLIVE YOUNG 商品資料"
+        : "示範／待核對商品",
+
+    catalog_status: snapshot
+      ? "source_snapshot"
+      : "unverified",
+
+    price_basis: verified
+      ? "官網已核對台幣價格・非即時・未含運費"
+      : "官網售價尚未核對",
+
     brand: p.brand,
     name: p.name,
     original_name: p.name,
     category: p.category,
-    price_label: originalLabel || (amount !== null ? money(amount) : ""),
+
+    price_label: amount !== null
+      ? `NT$${amount.toLocaleString("zh-TW")}`
+      : "官網售價待核對",
+
     price_amount: amount,
-    currency: useOriginal ? originalCurrency : "TWD",
-    size: spec.value,
-    size_unit: spec.unit ?? "",
-    size_label: spec.label,
+    currency: "TWD",
+
+    size: sameSize ? spec.value : null,
+    size_unit: sameSize ? spec.unit ?? "" : "",
+    size_label: verified
+      ? variant || spec.label
+      : spec.label,
+
     description: p.description,
     ingredients: list(p.ingredients),
     features: list(p.tags),
+
     missing_information: [
       ...(amount === null ? ["價格"] : []),
-      ...(spec.value === null || !spec.unit ? ["可比較規格"] : []),
-      ...(!p.ingredients.length ? ["成分"] : [])
+      ...(!sameSize ? ["可比較規格"] : []),
+      ...(!p.ingredients?.length ? ["成分"] : [])
     ],
-    source_url: safeUrl(text(p.source_url))
+
+    source_url: verified
+      ? officialUrl
+      : safeUrl(text(p.source_url))
   };
 }
 
