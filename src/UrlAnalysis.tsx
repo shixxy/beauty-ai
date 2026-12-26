@@ -1,6 +1,10 @@
 import { ExternalCompareButton } from "./CrossSourceCompare";
-import CurrencyEstimate from "./CurrencyEstimate";
-import { useState } from "react";
+import CurrencyEstimate, {
+  getRates,
+  readPrice
+} from "./CurrencyEstimate";
+
+import { useEffect, useState } from "react";
 
 import {
   Globe,
@@ -12,59 +16,32 @@ import {
   ExternalLink
 } from "lucide-react";
 
-import {
-  supabase,
-  hasSupabase
-} from "./lib";
+import { supabase, hasSupabase } from "./lib";
 
 type Data = Record<string, unknown>;
 
 const text = (v: unknown) =>
-  typeof v === "string"
-    ? v.trim()
-    : "";
+  typeof v === "string" ? v.trim() : "";
 
-const isRecord = (
-  v: unknown
-): v is Data =>
-  !!v &&
-  typeof v === "object" &&
-  !Array.isArray(v);
+const isRecord = (v: unknown): v is Data =>
+  !!v && typeof v === "object" && !Array.isArray(v);
 
-const list = (
-  v: unknown
-): string[] =>
-
+const list = (v: unknown): string[] =>
   Array.isArray(v)
-
     ? v.filter(
         (x): x is string =>
-          typeof x === "string" &&
-          !!x.trim()
+          typeof x === "string" && !!x.trim()
       )
-
     : [];
 
-const records = (
-  v: unknown
-): Data[] =>
+const records = (v: unknown): Data[] =>
+  Array.isArray(v) ? v.filter(isRecord) : [];
 
-  Array.isArray(v)
-
-    ? v.filter(isRecord)
-
-    : [];
-
-function TextList({
-  value
-}: {
-  value: unknown
-}) {
+function TextList({ value }: { value: unknown }) {
 
   const items = list(value);
 
   return items.length
-
     ? (
         <ul>
           {items.map((x, i) => (
@@ -72,7 +49,6 @@ function TextList({
           ))}
         </ul>
       )
-
     : (
         <p className="muted">
           尚未取得相關資訊。
@@ -80,27 +56,18 @@ function TextList({
       );
 }
 
-function safeSource(
-  value: unknown
-) {
+function safeSource(value: unknown) {
 
   try {
 
-    const u = new URL(
-      text(value)
-    );
+    const u = new URL(text(value));
 
     return (
-
       u.protocol === "https:" &&
-
-      u.hostname ===
-        "global.oliveyoung.com" &&
-
+      u.hostname === "global.oliveyoung.com" &&
       !u.username &&
       !u.password &&
       !u.port
-
     ) ? u.toString() : "";
 
   } catch {
@@ -108,25 +75,343 @@ function safeSource(
   }
 }
 
-// 保留既有跨來源比較功能。
-// 原價與優惠價分開，不直接混合比較。
+// 商品價格自動換算新台幣
+
+function PriceSummary({
+  product
+}: {
+  product: Data
+}) {
+
+  const currency =
+    text(product.currency).toUpperCase();
+
+  const [rates, setRates] =
+    useState<
+      Awaited<ReturnType<typeof getRates>> | null
+    >(null);
+
+  const [loading, setLoading] =
+    useState(false);
+
+  const [rateError, setRateError] =
+    useState(false);
+
+  const [retry, setRetry] =
+    useState(0);
+
+  useEffect(() => {
+
+    let active = true;
+
+    setRates(null);
+    setRateError(false);
+    setLoading(false);
+
+    if (
+      !currency ||
+      currency === "TWD"
+    ) return;
+
+    setLoading(true);
+
+    getRates()
+
+      .then(data => {
+
+        if (active) {
+          setRates(data);
+        }
+      })
+
+      .catch(() => {
+
+        if (active) {
+          setRateError(true);
+        }
+      })
+
+      .finally(() => {
+
+        if (active) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+
+  }, [currency, retry]);
+
+  const foreignRate =
+    rates?.rates[currency];
+
+  const rate =
+
+    currency === "TWD"
+
+      ? 1
+
+      : typeof foreignRate === "number" &&
+        Number.isFinite(foreignRate) &&
+        foreignRate > 0
+
+        ? 1 / foreignRate
+
+        : null;
+
+  function displayPrice(value: unknown) {
+
+    const raw = readPrice(
+      value,
+      currency
+    );
+
+    if (!raw || !currency) {
+      return "尚未確認";
+    }
+
+    const amount = Number(raw);
+
+    if (
+      !Number.isFinite(amount) ||
+      amount <= 0
+    ) {
+      return "尚未確認";
+    }
+
+    if (rate === null) {
+
+      return loading
+
+        ? "匯率讀取中…"
+
+        : "暫無台幣換算資料";
+    }
+
+    const total = amount * rate;
+
+    if (!Number.isFinite(total)) {
+      return "暫無台幣換算資料";
+    }
+
+    return (
+
+      (currency === "TWD" ? "" : "約 ") +
+
+      "NT$" +
+
+      total.toLocaleString("zh-TW", {
+        maximumFractionDigits: 0
+      })
+
+    );
+  }
+
+  const original =
+    text(product.original_price);
+
+  const sale =
+    text(product.sale_price);
+
+  const listed =
+    text(product.listed_price);
+
+  const source = (v: string) =>
+    v.replace(/^TWD\s+/, "NT$")
+      .replace(/^USD\s+/, "US$");
+
+  return (
+
+    <>
+
+      <h3>商品價格（新台幣）</h3>
+
+      <p>
+
+        商品原價：
+
+        <b>
+          {displayPrice(original)}
+        </b>
+
+      </p>
+
+      {original && currency !== "TWD" && (
+
+        <p className="hint">
+
+          原始標示：{source(original)}
+
+        </p>
+
+      )}
+
+      {sale && (
+
+        <>
+
+          <p className="price">
+
+            活動優惠參考價：
+
+            {displayPrice(sale)}
+
+          </p>
+
+          {currency !== "TWD" && (
+
+            <p className="hint">
+
+              原始標示：{source(sale)}
+
+            </p>
+
+          )}
+
+        </>
+
+      )}
+
+      {listed && (
+
+        <>
+
+          <p>
+
+            頁面參考標價：
+
+            {displayPrice(listed)}
+
+            （價格類型未確認）
+
+          </p>
+
+          {currency !== "TWD" && (
+
+            <p className="hint">
+
+              原始標示：{source(listed)}
+
+            </p>
+
+          )}
+
+        </>
+
+      )}
+
+      {currency && currency !== "TWD" && (
+
+        <p className="hint">
+
+          原始幣別：{currency}
+
+          {rate !== null && rates && (
+
+            <>
+
+              {" · "}
+
+              參考匯率：
+
+              1 {currency} ≈ {
+
+                rate.toLocaleString("zh-TW", {
+                  maximumFractionDigits: 4
+                })
+
+              } TWD
+
+              {" · "}
+
+              匯率更新：{
+
+                new Date(
+                  rates.updated
+                ).toLocaleString("zh-TW", {
+                  timeZone: "Asia/Taipei"
+                })
+
+              }
+
+            </>
+
+          )}
+
+        </p>
+
+      )}
+
+      {rateError && (
+
+        <p>
+
+          <button
+
+            type="button"
+
+            className="secondary"
+
+            onClick={() => setRetry(x => x + 1)}
+
+          >
+
+            重新讀取匯率
+
+          </button>
+
+        </p>
+
+      )}
+
+      {text(product.price_note) && (
+
+        <p>
+          {text(product.price_note)}
+        </p>
+
+      )}
+
+      {text(product.variant_label) && (
+
+        <p>
+
+          對應選項：
+
+          {text(product.variant_label)}
+
+        </p>
+
+      )}
+
+      <p className="hint">
+
+        台幣金額依參考匯率換算，
+        未含運費及其他費用；
+        不同選項與活動的實際結帳價格可能不同。
+
+      </p>
+
+    </>
+
+  );
+}
+
+// 保留既有跨來源比較功能
+// 原始價格與幣別不變，避免重複換算
 
 function comparisonProduct(
   p: Data,
   manual: boolean
 ): Data {
 
-  const original = text(
-    p.original_price
-  );
+  const original = text(p.original_price);
 
-  const sale = text(
-    p.sale_price
-  );
+  const sale = text(p.sale_price);
 
-  const listed = text(
-    p.listed_price
-  );
+  const listed = text(p.listed_price);
 
   return {
 
@@ -136,17 +421,14 @@ function comparisonProduct(
 
     sale_price: "",
 
-    price_amount: original
-      ? p.price_amount
-      : null,
+    price_amount:
+      original ? p.price_amount : null,
 
     features: [
 
       ...list(p.features),
 
-      ...list(
-        p.specifications
-      ).map(
+      ...list(p.specifications).map(
         x => "商品規格：" + x
       ),
 
@@ -165,8 +447,7 @@ function comparisonProduct(
         sale
 
           ? [
-              "辨識優惠價：" +
-              sale +
+              "辨識優惠價：" + sale +
               "；原價比較不採用此優惠價。"
             ]
 
@@ -177,8 +458,7 @@ function comparisonProduct(
         listed
 
           ? [
-              "頁面標價：" +
-              listed +
+              "頁面標價：" + listed +
               "；原價未確認時不列入原價比較。"
             ]
 
@@ -187,7 +467,9 @@ function comparisonProduct(
 
       ...(
         text(p.price_note)
+
           ? [text(p.price_note)]
+
           : []
       ),
 
@@ -216,9 +498,7 @@ function comparisonProduct(
 
     missing_information: [
 
-      ...list(
-        p.missing_information
-      ),
+      ...list(p.missing_information),
 
       ...(
         !original
@@ -293,14 +573,12 @@ export default function UrlAnalysis({
   const analyzedTime =
 
     analyzedAt &&
-    Number.isFinite(
-      Date.parse(analyzedAt)
-    )
+    Number.isFinite(Date.parse(analyzedAt))
 
       ? new Date(
           analyzedAt
         ).toLocaleString("zh-TW", {
-          timeZone: "Asia/Taipei",
+          timeZone: "Asia/Taipei"
         })
 
       : "";
@@ -345,8 +623,7 @@ export default function UrlAnalysis({
 
             url: url.trim(),
 
-            page_text:
-              pageText.trim(),
+            page_text: pageText.trim(),
 
           },
 
@@ -354,7 +631,7 @@ export default function UrlAnalysis({
 
             ? {
                 Authorization:
-                  "Bearer " + token,
+                  "Bearer " + token
               }
 
             : undefined,
@@ -363,7 +640,10 @@ export default function UrlAnalysis({
       );
 
       if (error) {
-        throw new Error(error.message);
+
+        throw new Error(
+          error.message
+        );
       }
 
       if (
@@ -406,29 +686,14 @@ export default function UrlAnalysis({
     }
   }
 
-  const original = text(
-    product?.original_price
-  );
+  const original =
+    text(product?.original_price);
 
-  const sale = text(
-    product?.sale_price
-  );
+  const sale =
+    text(product?.sale_price);
 
-  const listed = text(
-    product?.listed_price
-  );
-
-  const currency = text(
-    product?.currency
-  );
-
-  const formatPrice = (
-    v: string
-  ) =>
-
-    v
-      .replace(/^TWD\s+/, "NT$")
-      .replace(/^USD\s+/, "US$");
+  const listed =
+    text(product?.listed_price);
 
   const size =
 
@@ -476,8 +741,11 @@ export default function UrlAnalysis({
           <form
 
             onSubmit={e => {
+
               e.preventDefault();
+
               analyzeUrl();
+
             }}
 
           >
@@ -487,10 +755,15 @@ export default function UrlAnalysis({
               <Link2 size={18} />
 
               <input
+
                 type="url"
+
                 aria-label="商品網址"
+
                 value={url}
+
                 disabled={loading}
+
                 placeholder="請貼上完整商品網址..."
 
                 onChange={e => {
@@ -502,7 +775,9 @@ export default function UrlAnalysis({
                   setError("");
 
                   setResult(null);
+
                 }}
+
               />
 
             </div>
@@ -518,11 +793,14 @@ export default function UrlAnalysis({
               </summary>
 
               <p className="hint">
+
                 若官網資料未完整讀取，
                 可將同一商品的價格、選項、
                 規格、成分及使用說明複製到此處。
+
                 填寫後將依你提供的文字分析，
                 而非即時核對官網。
+
               </p>
 
               <textarea
@@ -538,7 +816,7 @@ export default function UrlAnalysis({
                   boxSizing: "border-box",
                   padding: 12,
                   borderRadius: 10,
-                  border: "1px solid #d9ded5",
+                  border: "1px solid #d9ded5"
                 }}
 
                 value={pageText}
@@ -552,6 +830,7 @@ export default function UrlAnalysis({
                   setError("");
 
                   setResult(null);
+
                 }}
 
                 placeholder="請貼上同一商品及所選規格的公開頁面文字..."
@@ -606,9 +885,13 @@ export default function UrlAnalysis({
           <p>
 
             <a
+
               href="https://global.oliveyoung.com/"
+
               target="_blank"
+
               rel="noopener noreferrer"
+
             >
 
               前往 OLIVE YOUNG Global
@@ -632,8 +915,10 @@ export default function UrlAnalysis({
               </p>
 
               <p>
+
                 也可使用上方補充文字功能，
                 或改用截圖辨識。
+
               </p>
 
               <button
@@ -655,8 +940,10 @@ export default function UrlAnalysis({
           )}
 
           <p className="hint">
+
             僅分析公開商品資訊，
             請勿貼上帳號、訂單或個人資料。
+
           </p>
 
         </article>
@@ -717,7 +1004,9 @@ export default function UrlAnalysis({
                 {text(product.category) && (
 
                   <span className="tag">
+
                     {text(product.category)}
+
                   </span>
 
                 )}
@@ -725,7 +1014,9 @@ export default function UrlAnalysis({
                 {text(product.country) && (
 
                   <span className="tag">
+
                     {text(product.country)}
+
                   </span>
 
                 )}
@@ -733,7 +1024,9 @@ export default function UrlAnalysis({
                 {manual && (
 
                   <span className="tag">
+
                     使用者補充資料
+
                   </span>
 
                 )}
@@ -756,88 +1049,14 @@ export default function UrlAnalysis({
               />
 
               <p className="hint">
+
                 跨來源比較優先採商品原價；
                 優惠價另列，
                 避免原價與促銷價直接比較。
-              </p>
-
-              <h3>商品價格</h3>
-
-              <p>
-
-                商品原價：
-
-                <b>
-
-                  {original
-
-                    ? formatPrice(original)
-
-                    : "尚未確認"
-                  }
-
-                </b>
 
               </p>
 
-              {sale && (
-
-                <p className="price">
-
-                  活動優惠價：
-
-                  {formatPrice(sale)}
-
-                </p>
-
-              )}
-
-              {listed && (
-
-                <p>
-
-                  頁面標價：
-
-                  {formatPrice(listed)}
-
-                  （價格類型未確認）
-
-                </p>
-
-              )}
-
-              <p>
-
-                幣別：
-
-                {currency || "尚未確認"}
-
-              </p>
-
-              {text(product.price_note) && (
-
-                <p>
-                  {text(product.price_note)}
-                </p>
-
-              )}
-
-              {text(product.variant_label) && (
-
-                <p>
-
-                  對應選項：
-
-                  {text(product.variant_label)}
-
-                </p>
-
-              )}
-
-              <p className="hint">
-                商品價格可能隨選項、
-                地區及活動變動。
-              </p>
+              <PriceSummary product={product} />
 
               <CurrencyEstimate
 
@@ -848,12 +1067,7 @@ export default function UrlAnalysis({
                   sale_price:
 
                     sale ||
-
-                    (
-                      !original
-                        ? listed
-                        : ""
-                    ),
+                    (!original ? listed : ""),
 
                   size:
 
@@ -880,7 +1094,9 @@ export default function UrlAnalysis({
               {size && (
 
                 <p>
+
                   <b>{size}</b>
+
                 </p>
 
               )}
@@ -888,15 +1104,19 @@ export default function UrlAnalysis({
               {list(product.specifications).length > 0
 
                 ? (
+
                     <TextList
                       value={product.specifications}
                     />
+
                   )
 
                 : !size && (
 
                     <p className="muted">
+
                       尚未取得明確容量或規格。
+
                     </p>
 
                   )
@@ -905,8 +1125,10 @@ export default function UrlAnalysis({
               {product.price_size_match !== true && (
 
                 <p className="hint">
-                  尚未確認價格與同一商品規格的對應關係，
-                  暫不計算單位價格。
+
+                  尚未確認價格與同一商品規格的
+                  對應關係，暫不計算單位價格。
+
                 </p>
 
               )}
@@ -939,8 +1161,11 @@ export default function UrlAnalysis({
                         (x, i) => (
 
                           <span
+
                             className="tag"
+
                             key={i}
+
                           >
 
                             {x}
@@ -957,7 +1182,9 @@ export default function UrlAnalysis({
                 : (
 
                     <p className="muted">
+
                       尚未取得可辨識的成分資料。
+
                     </p>
 
                   )
@@ -967,9 +1194,7 @@ export default function UrlAnalysis({
 
                 <p className="hint">
 
-                  {text(
-                    product.ingredient_scope
-                  )}
+                  {text(product.ingredient_scope)}
 
                 </p>
 
@@ -986,8 +1211,11 @@ export default function UrlAnalysis({
                   ).map((x, i) => (
 
                     <div
+
                       className="explain"
+
                       key={i}
+
                     >
 
                       <b>{text(x.name)}</b>
@@ -997,7 +1225,9 @@ export default function UrlAnalysis({
                       {text(x.caveat) && (
 
                         <small>
+
                           {text(x.caveat)}
+
                         </small>
 
                       )}
@@ -1009,7 +1239,9 @@ export default function UrlAnalysis({
                 : (
 
                     <p className="muted">
+
                       取得成分資料後才能進一步解析。
+
                     </p>
 
                   )
@@ -1052,8 +1284,10 @@ export default function UrlAnalysis({
                 : (
 
                     <p className="muted">
+
                       目前已取得主要辨識欄位，
                       仍請核對商品標示。
+
                     </p>
 
                   )
@@ -1077,9 +1311,13 @@ export default function UrlAnalysis({
                 <p>
 
                   <a
+
                     href={source}
+
                     target="_blank"
+
                     rel="noopener noreferrer"
+
                   >
 
                     查看原始商品頁面
@@ -1096,9 +1334,7 @@ export default function UrlAnalysis({
 
                 <p className="muted">
 
-                  AI 分析時間：
-
-                  {analyzedTime}
+                  AI 分析時間：{analyzedTime}
 
                 </p>
 
@@ -1119,5 +1355,6 @@ export default function UrlAnalysis({
       </div>
 
     </section>
+
   );
 }
