@@ -1,3 +1,5 @@
+import { ingredientProfile } from "./ingredientBenefits";
+
 import {
   comparisonRules,
   normalizeCurrency,
@@ -18,16 +20,8 @@ import {
   Check
 } from "lucide-react";
 
-import {
-  callBeautyAI,
-  hasSupabase
-} from "./lib";
-
-import {
-  getRates,
-  readPrice
-} from "./CurrencyEstimate";
-
+import { callBeautyAI, hasSupabase } from "./lib";
+import { getRates, readPrice } from "./CurrencyEstimate";
 import type { Product } from "./types";
 
 import {
@@ -39,9 +33,9 @@ import {
 type Data = Record<string, unknown>;
 
 type Source =
-  | "database_demo"
-  | "screenshot"
-  | "url";
+  "database_demo" |
+  "screenshot" |
+  "url";
 
 type Item = {
   id: string;
@@ -77,21 +71,16 @@ const sourceLabels: Record<Source, string> = {
 };
 
 const text = (v: unknown): string =>
-  typeof v === "string"
-    ? v.trim()
-    : "";
+  typeof v === "string" ? v.trim() : "";
 
 const list = (v: unknown): string[] =>
   Array.isArray(v)
     ? v.filter(
-        (x): x is string =>
-          typeof x === "string"
+        (x): x is string => typeof x === "string"
       )
     : [];
 
-const positive = (
-  v: unknown
-): number | null => {
+const positive = (v: unknown): number | null => {
 
   const n =
     typeof v === "number" ||
@@ -102,15 +91,15 @@ const positive = (
   return Number.isFinite(n) && n > 0
     ? n
     : null;
+
 };
 
 function isRecord(v: unknown): v is Data {
 
-  return (
-    !!v &&
+  return !!v &&
     typeof v === "object" &&
-    !Array.isArray(v)
-  );
+    !Array.isArray(v);
+
 }
 
 const records = (v: unknown): Data[] =>
@@ -126,6 +115,7 @@ const money = (n: number) =>
 function normalizeUnit(value: string) {
 
   return normalizeSizeUnit(value) ?? "";
+
 }
 
 function safeUrl(value: string) {
@@ -136,44 +126,43 @@ function safeUrl(value: string) {
 
     return (
       url.protocol === "https:" &&
-      url.hostname ===
-        "global.oliveyoung.com" &&
+      url.hostname === "global.oliveyoung.com" &&
       !url.username &&
       !url.password &&
       !url.port
-    )
-      ? url.toString()
-      : "";
+    ) ? url.toString() : "";
 
   } catch {
 
     return "";
+
   }
+
 }
 
 
-// =========================================
-// 跨來源商品比較清單
-// =========================================
+// ==========================================
+// 跨來源比較商品管理
+// ==========================================
 
 let externalItems: Item[] = [];
 
-const listeners =
-  new Set<() => void>();
+const listeners = new Set<() => void>();
 
 function subscribe(listener: () => void) {
 
   listeners.add(listener);
 
   return () => {
-
     listeners.delete(listener);
   };
+
 }
 
 function getSnapshot() {
 
   return externalItems;
+
 }
 
 function updateItems(items: Item[]) {
@@ -183,6 +172,7 @@ function updateItems(items: Item[]) {
   listeners.forEach(
     listener => listener()
   );
+
 }
 
 export function useExternalCompare() {
@@ -192,38 +182,32 @@ export function useExternalCompare() {
     getSnapshot,
     getSnapshot
   );
+
 }
 
 
-// =========================================
-// 截圖與網址商品資料整理
-// =========================================
+// ==========================================
+// 整理外部商品資訊
+// ==========================================
 
 function makeExternalItem(
-
   product: Data,
-
   source: "screenshot" | "url",
-
   sourceUrl = ""
-
 ): Item {
 
   const name =
     text(product.translated_name) ||
     text(product.name);
 
-  const brand =
-    text(product.brand);
+  const brand = text(product.brand);
 
   const rawLabel =
-
     (
       source === "url"
         ? text(product.sale_price)
         : ""
     ) ||
-
     text(product.original_price);
 
   const currency = normalizeCurrency(
@@ -231,40 +215,24 @@ function makeExternalItem(
     rawLabel
   );
 
-  const normalizedLabel = rawLabel
-
-    .normalize("NFKC")
-
-    .replace(
-      /(?:^NTD|NTD$)/i,
-      "TWD"
-    );
+  const normalizedLabel =
+    rawLabel
+      .normalize("NFKC")
+      .replace(/(?:^NTD|NTD$)/i, "TWD");
 
   const amount = rawLabel
-
     ? positive(
-        readPrice(
-          normalizedLabel,
-          currency
-        )
+        readPrice(normalizedLabel, currency)
       )
-
-    : currency &&
-      source === "screenshot"
-
-      ? positive(
-          product.price_amount
-        )
-
+    : currency && source === "screenshot"
+      ? positive(product.price_amount)
       : null;
 
-  const priceLabel = rawLabel ||
-
+  const priceLabel =
+    rawLabel ||
     (
       amount !== null
-
         ? `${currency} ${amount}`
-
         : ""
     );
 
@@ -273,9 +241,7 @@ function makeExternalItem(
   );
 
   const size = unit
-
     ? positive(product.size)
-
     : null;
 
   const missing = list(
@@ -283,19 +249,14 @@ function makeExternalItem(
   );
 
   const explicitExternalSize =
-
     size !== null &&
-
     amount !== null &&
-
     Boolean(currency) &&
-
     verifiedSizeMatches(
       text(product.name),
       size,
       unit
     ) &&
-
     !missing.some(
       x =>
         /價格|售價|容量|規格|選項|組合|套組|重量|幣別|price|size|variant/i.test(x)
@@ -304,57 +265,45 @@ function makeExternalItem(
   const url = safeUrl(sourceUrl);
 
   const id = JSON.stringify([
-
     source,
-
     url,
-
     brand,
-
     text(product.name),
-
     name,
-
     priceLabel,
-
     size,
-
     unit
   ]);
 
   return {
 
     id,
-
     source_type: source,
-
     brand,
-
     name,
 
-    original_name: text(
-      product.name
-    ),
+    original_name:
+      text(product.name),
 
-    category: text(
-      product.category
-    ),
+    category:
+      text(product.category),
 
-    price_label: priceLabel,
+    price_label:
+      priceLabel,
 
-    price_amount: amount,
+    price_amount:
+      amount,
 
     currency,
-
     size,
 
-    size_unit: unit,
+    size_unit:
+      unit,
 
-    size_label: size !== null
-
-      ? `${size} ${unit}`
-
-      : "規格未提供",
+    size_label:
+      size !== null
+        ? `${size} ${unit}`
+        : "規格未提供",
 
     unit_price_eligible:
       explicitExternalSize,
@@ -365,17 +314,14 @@ function makeExternalItem(
     price_basis:
       "AI 辨識價格・未核對實際選項及結帳金額",
 
-    description: text(
-      product.description
-    ),
+    description:
+      text(product.description),
 
-    ingredients: list(
-      product.ingredients
-    ),
+    ingredients:
+      list(product.ingredients),
 
-    features: list(
-      product.features
-    ),
+    features:
+      list(product.features),
 
     missing_information: [
 
@@ -398,33 +344,31 @@ function makeExternalItem(
           ? []
           : ["辨識價格與規格是否對應同一商品選項"]
       )
+
     ],
 
     source_url: url
+
   };
+
 }
 
 
-// =========================================
-// 資料庫商品資訊整理
-// =========================================
+// ==========================================
+// 整理資料庫商品資訊
+// ==========================================
 
-function fromDatabase(
-  p: Product
-): Item {
+function fromDatabase(p: Product): Item {
 
-  const snapshot =
-    isCatalogSnapshot(p);
+  const snapshot = isCatalogSnapshot(p);
 
-  const spec =
-    getProductSize(p);
+  const spec = getProductSize(p);
 
   const officialPrice =
     positive(p.official_price_twd);
 
-  const checked = Date.parse(
-    p.official_price_checked_at || ""
-  );
+  const checked =
+    Date.parse(p.official_price_checked_at || "");
 
   let officialUrl = "";
 
@@ -435,46 +379,33 @@ function fromDatabase(
     );
 
     if (
-
-      url.origin ===
-        "https://global.oliveyoung.com" &&
-
+      url.origin === "https://global.oliveyoung.com" &&
       !url.username &&
-
       !url.password &&
-
-      url.pathname ===
-        "/product/detail" &&
-
+      url.pathname === "/product/detail" &&
       Boolean(p.source_product_id) &&
-
-      url.searchParams.get(
-        "prdtNo"
-      ) === p.source_product_id
-
+      url.searchParams.get("prdtNo") === p.source_product_id
     ) {
 
       officialUrl = url.toString();
+
     }
 
   } catch {
 
     officialUrl = "";
+
   }
 
   const verified =
 
     officialPrice !== null &&
 
-    [
-      "manual_verified",
-      "feed_verified"
-    ].includes(
+    ["manual_verified", "feed_verified"].includes(
       p.official_price_status || ""
     ) &&
 
-    p.source_name ===
-      "OLIVE YOUNG Global" &&
+    p.source_name === "OLIVE YOUNG Global" &&
 
     p.official_price_region === "TW" &&
 
@@ -484,36 +415,28 @@ function fromDatabase(
 
     checked <= Date.now();
 
-  const amount = verified
+  const amount =
+    verified ? officialPrice : null;
 
-    ? officialPrice
-
-    : null;
-
-  const variant = text(
-    p.official_price_variant
-  );
+  const variant =
+    text(p.official_price_variant);
 
   const sameSize =
-
     verified &&
-
     verifiedSizeMatches(
       variant,
       spec.value,
       spec.unit
     );
 
-  const ingredientScope = text(
-
-    (
-      p as Product & {
-        ingredient_scope?: string
-      }
-    ).ingredient_scope
-
-  ) ||
-
+  const ingredientScope =
+    text(
+      (
+        p as Product & {
+          ingredient_scope?: string
+        }
+      ).ingredient_scope
+    ) ||
     "目前為已提供成分，完整性未確認。";
 
   return {
@@ -523,25 +446,17 @@ function fromDatabase(
     source_type: "database_demo",
 
     source_label: verified
-
       ? "OLIVE YOUNG 官網已核對價格"
-
       : snapshot
-
         ? "OLIVE YOUNG 商品資料"
-
         : "示範／待核對商品",
 
     catalog_status: snapshot
-
       ? "source_snapshot"
-
       : "unverified",
 
     price_basis: verified
-
       ? "官網已核對台幣價格・非即時・未含運費"
-
       : "官網售價尚未核對",
 
     brand: p.brand,
@@ -552,11 +467,10 @@ function fromDatabase(
 
     category: p.category,
 
-    price_label: amount !== null
-
-      ? `NT$${amount.toLocaleString("zh-TW")}`
-
-      : "官網售價待核對",
+    price_label:
+      amount !== null
+        ? `NT$${amount.toLocaleString("zh-TW")}`
+        : "官網售價待核對",
 
     price_amount: amount,
 
@@ -567,24 +481,16 @@ function fromDatabase(
     size_unit: spec.unit ?? "",
 
     size_label:
-
-      spec.value !== null &&
-      spec.unit
-
+      spec.value !== null && spec.unit
         ? `${spec.value} ${spec.unit}`
-
         : spec.label,
 
     variant_label:
-
       verified ? variant : "",
 
     price_checked_at:
-
       verified
-
         ? p.official_price_checked_at || ""
-
         : "",
 
     unit_price_eligible: sameSize,
@@ -622,46 +528,39 @@ function fromDatabase(
           ? ["成分"]
           : []
       )
+
     ],
 
     source_url: verified
-
       ? officialUrl
+      : safeUrl(text(p.source_url))
 
-      : safeUrl(
-          text(p.source_url)
-        )
   };
+
 }
 
 
-// =========================================
+// ==========================================
 // 加入跨來源比較按鈕
-// =========================================
+// ==========================================
 
 export function ExternalCompareButton({
 
   product,
-
   source,
-
   sourceUrl = ""
 
 }: {
 
   product: Data;
-
   source: "screenshot" | "url";
-
   sourceUrl?: string;
 
 }) {
 
-  const items =
-    useExternalCompare();
+  const items = useExternalCompare();
 
-  const [error, setError] =
-    useState("");
+  const [error, setError] = useState("");
 
   const item = makeExternalItem(
     product,
@@ -680,13 +579,11 @@ export function ExternalCompareButton({
     if (added) {
 
       updateItems(
-
-        items.filter(
-          x => x.id !== item.id
-        )
+        items.filter(x => x.id !== item.id)
       );
 
       return;
+
     }
 
     if (items.length >= 3) {
@@ -696,12 +593,11 @@ export function ExternalCompareButton({
       );
 
       return;
+
     }
 
-    updateItems([
-      ...items,
-      item
-    ]);
+    updateItems([...items, item]);
+
   }
 
   return (
@@ -710,28 +606,21 @@ export function ExternalCompareButton({
 
       <button
 
-        className={
-          added
-            ? "primary"
-            : "secondary"
-        }
+        className={added ? "primary" : "secondary"}
 
         disabled={!item.name}
 
         onClick={toggle}
+
       >
 
         {added
-
           ? <Check size={16} />
-
           : <Scale size={16} />
         }
 
         {added
-
           ? "已加入跨來源比較"
-
           : "加入跨來源比較"
         }
 
@@ -745,6 +634,7 @@ export function ExternalCompareButton({
           再點一次可移除。
 
         </p>
+
       )}
 
       {error && (
@@ -752,16 +642,19 @@ export function ExternalCompareButton({
         <p className="error">
           {error}
         </p>
+
       )}
 
     </div>
+
   );
+
 }
 
 
-// =========================================
-// 清單顯示
-// =========================================
+// ==========================================
+// 比較結果顯示元件
+// ==========================================
 
 function TextList({
 
@@ -769,102 +662,79 @@ function TextList({
 
 }: {
 
-  value: unknown;
+  value: unknown
 
 }) {
 
   const items = list(value);
 
-  return items.length
+  return items.length ? (
 
-    ? (
+    <ul>
 
-      <ul>
+      {items.map((x, i) => (
 
-        {items.map((x, i) => (
+        <li key={i}>
+          {x}
+        </li>
 
-          <li key={i}>
-            {x}
-          </li>
+      ))}
 
-        ))}
+    </ul>
 
-      </ul>
-    )
+  ) : (
 
-    : (
+    <p className="muted">
+      資料不足
+    </p>
 
-      <p className="muted">
-        資料不足
-      </p>
-    );
+  );
+
 }
-
-
-// =========================================
-// 價格與容量顯示
-// =========================================
 
 type ComparedItem = Item & {
 
   reference_price_twd: number | null;
+  reference_unit_price_twd: number | null;
 
-  reference_unit_price_twd:
-    number | null;
 };
 
-function specLabel(
-  p: ComparedItem
-) {
+function specLabel(p: ComparedItem) {
 
-  return (
+  return p.size !== null && p.size_unit
 
-    p.size !== null &&
-    p.size_unit
+    ? `${p.size} ${p.size_unit}`
 
-      ? `${p.size} ${p.size_unit}`
+    : "明確容量／規格未提供";
 
-      : "明確容量／規格未提供"
-  );
 }
 
-function priceLabel(
-  p: ComparedItem
-) {
+function priceLabel(p: ComparedItem) {
 
   if (p.reference_price_twd === null) {
 
     return p.price_label
 
       ? (
-
           p.source_type === "database_demo"
-
             ? p.price_label
-
             : `${p.price_label}（台幣價格待確認）`
         )
 
       : "價格待確認";
+
   }
 
-  return (
-
-    p.currency === "TWD" &&
-
+  return p.currency === "TWD" &&
     p.source_type === "database_demo"
 
-      ? money(
-          p.reference_price_twd
-        )
+    ? money(p.reference_price_twd)
 
-      : `約 ${money(p.reference_price_twd)}`
-  );
+    : `約 ${money(p.reference_price_twd)}`;
+
 }
 
-function unitLabel(
-  p: ComparedItem
-) {
+function unitLabel(p: ComparedItem) {
 
   return p.reference_unit_price_twd !== null
 
@@ -875,7 +745,13 @@ function unitLabel(
       } NT$${p.reference_unit_price_twd.toFixed(2)} / ${p.size_unit}`
 
     : "未能確認";
+
 }
+
+
+// ==========================================
+// 價格與容量分析
+// ==========================================
 
 function PriceDetails({
 
@@ -883,36 +759,35 @@ function PriceDetails({
 
 }: {
 
-  item: ComparedItem;
+  item: ComparedItem
 
 }) {
 
   return (
 
-    <div className="compare-price-details">
+    <div style={{ margin: "8px 0 18px" }}>
 
       <p className="price">
         {priceLabel(p)}
       </p>
 
-      {p.currency !== "TWD" &&
-
+      {
+        p.currency !== "TWD" &&
         p.reference_price_twd !== null && (
 
           <p>
             原始價格：{p.price_label}
           </p>
 
-        )}
+        )
+      }
 
       {p.variant_label && (
 
         <p>
-
-          已核對商品選項：
-          {p.variant_label}
-
+          已核對商品選項：{p.variant_label}
         </p>
+
       )}
 
       <p>
@@ -923,455 +798,150 @@ function PriceDetails({
         單位價格：{unitLabel(p)}
       </p>
 
-      {p.reference_unit_price_twd === null &&
-
+      {
+        p.reference_unit_price_twd === null &&
         p.size !== null && (
 
           <p className="hint">
-
-            價格與容量尚未確認為同一選項，
-            不計算單價。
-
+            價格與容量尚未確認為同一選項，不計算單價。
           </p>
-        )}
+
+        )
+      }
 
       <small className="muted">
 
-        {p.price_basis ||
-          "價格僅供參考"}
+        {p.price_basis || "價格僅供參考"}
 
         {p.price_checked_at &&
-
           ` · 核對日 ${
-            new Date(
-              p.price_checked_at
-            ).toLocaleDateString(
-              "zh-TW",
-              {
-                timeZone: "Asia/Taipei"
-              }
-            )
+            new Date(p.price_checked_at)
+              .toLocaleDateString(
+                "zh-TW",
+                { timeZone: "Asia/Taipei" }
+              )
           }`
         }
 
       </small>
 
     </div>
+
   );
+
 }
 
 
-// =========================================
-// 核心差異比較表
-// =========================================
+// ==========================================
+// 同類商品實際預算差異
+// ==========================================
 
-function DifferenceTable({
+function ComparisonPriceTakeaway({
 
-  products,
-
-  result
+  products
 
 }: {
 
-  products: ComparedItem[];
-
-  result: Data;
+  products: ComparedItem[]
 
 }) {
 
-  const sameCategory =
+  const comparable =
 
-    !!products[0]?.category &&
+    products.length >= 2 &&
 
-    products.every(
-      p =>
+    !!products[0].category.trim() &&
 
-        p.category.trim().toLowerCase() ===
+    products.every(p =>
 
-        products[0].category
-          .trim()
-          .toLowerCase()
+      p.category.trim().toLowerCase() ===
+        products[0].category.trim().toLowerCase() &&
+
+      p.source_label === "OLIVE YOUNG 官網已核對價格" &&
+
+      p.currency === "TWD" &&
+
+      p.reference_price_twd !== null
+
     );
 
-  const comparablePrice =
+  if (!comparable) {
+    return null;
+  }
 
-    sameCategory &&
-
-    products.every(
-      p =>
-
-        p.source_label ===
-          "OLIVE YOUNG 官網已核對價格" &&
-
-        p.currency === "TWD" &&
-
-        p.reference_price_twd !== null
+  const prices =
+    products.map(
+      p => p.reference_price_twd!
     );
 
-  const comparableUnit =
+  const low = Math.min(...prices);
 
-    comparablePrice &&
+  const high = Math.max(...prices);
 
-    !!products[0]?.size_unit &&
+  if (low === high) {
+    return null;
+  }
 
-    products.every(
-      p =>
-
-        p.size_unit ===
-          products[0].size_unit &&
-
-        p.reference_unit_price_twd !== null
+  const cheapest =
+    products.filter(
+      p => p.reference_price_twd === low
     );
-
-  const cheapest = comparablePrice
-
-    ? products.reduce(
-        (a, b) =>
-
-          a.reference_price_twd! <=
-          b.reference_price_twd!
-
-            ? a
-
-            : b
-      )
-
-    : null;
-
-  const highest = comparablePrice
-
-    ? Math.max(
-
-        ...products.map(
-          p => p.reference_price_twd!
-        )
-      )
-
-    : null;
-
-  const lowestUnit = comparableUnit
-
-    ? Math.min(
-
-        ...products.map(
-          p => p.reference_unit_price_twd!
-        )
-      )
-
-    : null;
-
-  const names = (
-    p: ComparedItem
-  ) => `${p.brand} · ${p.name}`;
-
-  const facts = [
-
-    {
-
-      label: "商品類別",
-
-      values: products.map(
-        p => p.category || "未提供"
-      ),
-
-      takeaway: sameCategory
-
-        ? "同類商品：可依相同需求比較。"
-
-        : "類別不同或未確認，依用途比較，不強行排名。"
-    },
-
-    {
-
-      label: "台幣參考售價",
-
-      values: products.map(
-
-        p => p.reference_price_twd !== null
-
-          ? priceLabel(p)
-
-          : "未能確認"
-      ),
-
-      takeaway:
-
-        cheapest && highest !== null
-
-          ? (
-
-              highest === cheapest.reference_price_twd
-
-                ? "目前參考售價相同。"
-
-                : `${names(cheapest)} 入手金額較低；最高與最低相差 ${money(highest - cheapest.reference_price_twd!)}。不代表單價或品質較佳。`
-            )
-
-          : "價格或比較基準不一致，未判定最低價。"
-    },
-
-    {
-
-      label: "容量與規格",
-
-      values: products.map(
-        specLabel
-      ),
-
-      takeaway:
-        "商品選項與容量需相符，才可計算單位價格。"
-    },
-
-    {
-
-      label: "參考單位價格",
-
-      values: products.map(
-        unitLabel
-      ),
-
-      takeaway: lowestUnit !== null
-
-        ? `同類同單位最低參考單價約 NT$${lowestUnit.toFixed(2)} / ${products[0].size_unit}；僅代表單位成本。`
-
-        : "容量對應、價格基準或單位不足以統一比較。"
-    }
-  ];
-
-  const aiRows = records(
-    result.core_differences
-  )
-
-    .filter(
-      r =>
-
-        text(r.label) &&
-
-        text(r.takeaway) &&
-
-        products.every(
-          p =>
-
-            records(r.cells).filter(
-              c =>
-
-                c.product_id === p.id &&
-
-                text(c.value) &&
-
-                [
-                  "known",
-                  "conditional",
-                  "unknown"
-                ].includes(
-                  text(c.basis)
-                )
-
-            ).length === 1
-        ) &&
-
-        records(r.cells).length ===
-          products.length
-    )
-
-    .slice(0, 6);
 
   return (
 
-    <>
+    <p>
 
-      <p className="hint">
+      <b>預算差異：</b>
 
-        已知：商品資料已列出；
-        推估：一般美妝知識，並非實測；
-        待確認：目前無足夠證據。
+      {
+        cheapest.map(
+          p => p.brand + " · " + p.name
+        ).join("、")
+      }
 
-      </p>
+      入手金額最低，最高與最低相差 {money(high - low)}。
 
-      <div
+      這是已核對參考售價的差異，不等於單位價格或品質差異。
 
-        className="difference-scroll"
+    </p>
 
-        tabIndex={0}
-
-        role="region"
-
-        aria-label="核心差異比較表"
-      >
-
-        <table className="difference-table">
-
-          <thead>
-
-            <tr>
-
-              <th scope="col">
-                比較面向
-              </th>
-
-              {products.map(p => (
-
-                <th
-                  scope="col"
-                  key={p.id}
-                >
-
-                  {names(p)}
-
-                </th>
-              ))}
-
-              <th scope="col">
-                選購意義
-              </th>
-
-            </tr>
-
-          </thead>
-
-          <tbody>
-
-            {facts.map(r => (
-
-              <tr key={r.label}>
-
-                <th scope="row">
-                  {r.label}
-                </th>
-
-                {r.values.map((v, i) => (
-
-                  <td key={products[i].id}>
-                    {v}
-                  </td>
-
-                ))}
-
-                <td>
-                  {r.takeaway}
-                </td>
-
-              </tr>
-            ))}
-
-            {aiRows.map((r, i) => (
-
-              <tr key={i}>
-
-                <th scope="row">
-                  {text(r.label)}
-                </th>
-
-                {products.map(p => {
-
-                  const c = records(
-                    r.cells
-                  ).find(
-                    x =>
-                      x.product_id === p.id
-                  )!;
-
-                  const basis =
-                    text(c.basis);
-
-                  return (
-
-                    <td key={p.id}>
-
-                      <span
-
-                        className={
-                          `basis-pill basis-${basis}`
-                        }
-                      >
-
-                        {basis === "known"
-
-                          ? "已知"
-
-                          : basis === "conditional"
-
-                            ? "推估"
-
-                            : "待確認"
-                        }
-
-                      </span>
-
-                      <p>
-                        {text(c.value)}
-                      </p>
-
-                    </td>
-                  );
-                })}
-
-                <td>
-                  {text(r.takeaway)}
-                </td>
-
-              </tr>
-            ))}
-
-          </tbody>
-
-        </table>
-
-      </div>
-
-      {!aiRows.length && (
-
-        <p className="hint">
-
-          目前未取得完整的 AI 差異列，
-          上表先呈現可核對的商品資訊。
-
-        </p>
-      )}
-
-    </>
   );
+
 }
 
 
-// =========================================
-// 商品比較主頁面
-// =========================================
+// ==========================================
+// BEAUTY AI V5 商品深度比較
+// ==========================================
 
 export default function CrossSourceCompare({
 
   databaseProducts,
-
   onRemoveDatabase
 
 }: {
 
   databaseProducts: Product[];
-
-  onRemoveDatabase:
-    (id: string) => void;
+  onRemoveDatabase: (id: string) => void;
 
 }) {
 
-  const external =
-    useExternalCompare();
+  const external = useExternalCompare();
 
   const [rates, setRates] = useState<{
 
     rates: Record<string, number>;
-
     updated: number;
 
   } | null>(null);
 
   const needsRates = external.some(
+
     p =>
-
       p.price_amount !== null &&
-
       p.currency &&
-
       p.currency !== "TWD"
+
   );
 
   const [rateLoading, setRateLoading] =
@@ -1392,6 +962,9 @@ export default function CrossSourceCompare({
   const [result, setResult] =
     useState<Data | null>(null);
 
+
+  // 取得參考匯率
+
   useEffect(() => {
 
     if (!needsRates) {
@@ -1399,6 +972,7 @@ export default function CrossSourceCompare({
       setRateLoading(false);
 
       return;
+
     }
 
     let active = true;
@@ -1412,9 +986,9 @@ export default function CrossSourceCompare({
       .then(data => {
 
         if (active) {
-
           setRates(data);
         }
+
       })
 
       .catch(() => {
@@ -1424,31 +998,36 @@ export default function CrossSourceCompare({
           setRateError(
             "暫時無法取得參考匯率，仍可比較其他商品資訊。"
           );
+
         }
+
       })
 
       .finally(() => {
 
         if (active) {
-
           setRateLoading(false);
         }
+
       });
 
     return () => {
 
       active = false;
+
     };
 
   }, [needsRates]);
 
+
+  // 整合所有已選商品
+
   const items = [
 
-    ...databaseProducts.map(
-      fromDatabase
-    ),
+    ...databaseProducts.map(fromDatabase),
 
     ...external
+
   ];
 
   const products = items.map(p => {
@@ -1461,9 +1040,7 @@ export default function CrossSourceCompare({
       ? 1
 
       : typeof foreignRate === "number" &&
-
         Number.isFinite(foreignRate) &&
-
         foreignRate > 0
 
         ? 1 / foreignRate
@@ -1473,7 +1050,6 @@ export default function CrossSourceCompare({
     const referencePrice =
 
       rate !== null &&
-
       p.price_amount !== null
 
         ? p.price_amount * rate
@@ -1483,28 +1059,49 @@ export default function CrossSourceCompare({
     const unitPrice =
 
       referencePrice !== null &&
-
       p.unit_price_eligible &&
-
       p.size !== null &&
-
-      [
-        "ml",
-        "g",
-        "片",
-        "個"
-      ].includes(p.size_unit)
+      ["ml", "g", "片", "個"].includes(p.size_unit)
 
         ? referencePrice / p.size
 
         : null;
 
+
+    // 將既有成分功效資料庫提供給 Gemini
+
+    const ingredientFunctionClues =
+
+      p.ingredients.map(name => {
+
+        const profile = ingredientProfile(name);
+
+        return {
+
+          name,
+
+          tags: profile.tags,
+
+          general_use: profile.description
+
+        };
+
+      })
+
+      .filter(
+        x => !x.tags.includes("用途待核對")
+      )
+
+      .slice(0, 30);
+
     return {
 
       ...p,
 
-      comparison_rule:
+      ingredient_function_clues:
+        ingredientFunctionClues,
 
+      comparison_rule:
         "單位價格僅能在同類別、同規格單位且價格基礎可比時排名；不同單位不可直接比較。所有價格均為參考。",
 
       reference_price_twd:
@@ -1514,47 +1111,47 @@ export default function CrossSourceCompare({
         unitPrice,
 
       rate_updated_at:
-
         rates && p.currency !== "TWD"
 
-          ? new Date(
-              rates.updated
-            ).toISOString()
+          ? new Date(rates.updated).toISOString()
 
           : null
+
     };
+
   });
+
+
+  // 移除比較商品
 
   function removeItem(item: Item) {
 
-    if (loading) return;
+    if (loading) {
+      return;
+    }
 
     setResult(null);
 
     setError("");
 
-    if (
-      item.source_type === "database_demo"
-    ) {
+    if (item.source_type === "database_demo") {
 
       onRemoveDatabase(
-
-        item.id.replace(
-          /^database-/,
-          ""
-        )
+        item.id.replace(/^database-/, "")
       );
 
     } else {
 
       updateItems(
-
-        external.filter(
-          x => x.id !== item.id
-        )
+        external.filter(x => x.id !== item.id)
       );
+
     }
+
   }
+
+
+  // 取得商品名稱
 
   function nameFor(id: unknown) {
 
@@ -1567,12 +1164,11 @@ export default function CrossSourceCompare({
       ? `${p.brand} · ${p.name}`
 
       : "未知商品";
+
   }
 
 
-// =========================================
-// 啟動 AI 商品比較
-// =========================================
+  // 執行 AI 深度比較
 
   async function analyze() {
 
@@ -1586,7 +1182,9 @@ export default function CrossSourceCompare({
 
       products.length > 3
 
-    ) return;
+    ) {
+      return;
+    }
 
     setLoading(true);
 
@@ -1609,12 +1207,13 @@ export default function CrossSourceCompare({
             goal: need.trim(),
 
             instruction:
-
               "請嚴格遵守每項商品的 comparison_rule。區分已核對價格與辨識參考估算。不比較不同規格單位的單價排名，未知規格不可捏造。" +
-
               comparisonRules
+
           }
+
         }
+
       );
 
       if (
@@ -1623,23 +1222,23 @@ export default function CrossSourceCompare({
 
         !text(data.overview) ||
 
-        records(data.products).length !==
-          products.length ||
+        records(data.products).length !== products.length ||
 
         !products.every(
+
           p =>
-
             records(data.products).filter(
-
               r => r.product_id === p.id
-
             ).length === 1
+
         )
+
       ) {
 
         throw new Error(
           "AI 比較結果格式不完整，請重新分析。"
         );
+
       }
 
       setResult(data);
@@ -1653,18 +1252,21 @@ export default function CrossSourceCompare({
           ? e.message
 
           : "跨來源比較失敗，請稍後再試。"
+
       );
 
     } finally {
 
       setLoading(false);
+
     }
+
   }
 
 
-// =========================================
-// 前端比較畫面
-// =========================================
+  // ==========================================
+  // 商品比較頁面
+  // ==========================================
 
   return (
 
@@ -1679,9 +1281,7 @@ export default function CrossSourceCompare({
       <h2>
 
         {external.length
-
           ? "跨來源商品比較"
-
           : "商品比較"
         }
 
@@ -1689,8 +1289,8 @@ export default function CrossSourceCompare({
 
       <p className="muted">
 
-        比較已知商品特色、適用需求、
-        價格與規格，找出真正影響選購的差異。
+        比較已知商品特色、適用需求、價格與規格，
+        找出真正影響選購的差異。
 
       </p>
 
@@ -1698,10 +1298,11 @@ export default function CrossSourceCompare({
 
         <div className="empty">
 
-          尚未加入比較商品，請先到商品探索、
-          截圖或網址辨識選擇商品。
+          尚未加入比較商品，
+          請先到商品探索、截圖或網址辨識選擇商品。
 
         </div>
+
       )}
 
       <p>
@@ -1719,25 +1320,23 @@ export default function CrossSourceCompare({
           請先移除不需要的商品。
 
         </p>
+
       )}
+
+
+      {/* 已選商品卡片 */}
 
       <div className="compare-grid">
 
         {products.map(p => (
 
-          <article
-
-            className="panel"
-
-            key={p.id}
-          >
+          <article className="panel" key={p.id}>
 
             <div className="tag-row">
 
               <span className="tag">
 
                 {p.source_label ||
-
                   sourceLabels[p.source_type]
                 }
 
@@ -1746,9 +1345,7 @@ export default function CrossSourceCompare({
             </div>
 
             <h3>
-
               {p.brand} · {p.name}
-
             </h3>
 
             <p className="muted">
@@ -1759,21 +1356,15 @@ export default function CrossSourceCompare({
 
             <PriceDetails item={p} />
 
-            <h4>
-              主要成分
-            </h4>
+            <h4>主要成分</h4>
 
             <TextList value={p.ingredients} />
 
             <p className="hint">
-
               {p.ingredient_scope}
-
             </p>
 
-            <h4>
-              商品特色
-            </h4>
+            <h4>商品特色</h4>
 
             <TextList value={p.features} />
 
@@ -1788,6 +1379,7 @@ export default function CrossSourceCompare({
                   target="_blank"
 
                   rel="noopener noreferrer"
+
                 >
 
                   查看原始商品頁面
@@ -1795,6 +1387,7 @@ export default function CrossSourceCompare({
                 </a>
 
               </p>
+
             )}
 
             <button
@@ -1804,6 +1397,7 @@ export default function CrossSourceCompare({
               disabled={loading}
 
               onClick={() => removeItem(p)}
+
             >
 
               移除商品
@@ -1811,24 +1405,27 @@ export default function CrossSourceCompare({
             </button>
 
           </article>
+
         ))}
 
       </div>
+
+
+      {/* AI 整合比較 */}
 
       <article
 
         className="panel ai-panel"
 
         style={{ marginTop: 24 }}
+
       >
 
         <div className="panel-title">
 
           <Sparkles size={20} />
 
-          <h3>
-            AI 整合比較分析
-          </h3>
+          <h3>AI 整合比較分析</h3>
 
         </div>
 
@@ -1839,6 +1436,7 @@ export default function CrossSourceCompare({
             正在取得參考匯率...
 
           </p>
+
         )}
 
         {needsRates && rateError && (
@@ -1848,6 +1446,7 @@ export default function CrossSourceCompare({
             {rateError}
 
           </p>
+
         )}
 
         {needsRates && rates && (
@@ -1856,16 +1455,19 @@ export default function CrossSourceCompare({
 
             匯率更新時間：
 
-            {new Date(
-              rates.updated
-            ).toLocaleString(
+            {
 
-              "zh-TW",
+              new Date(rates.updated).toLocaleString(
 
-              {
-                timeZone: "Asia/Taipei"
-              }
-            )}
+                "zh-TW",
+
+                {
+                  timeZone: "Asia/Taipei"
+                }
+
+              )
+
+            }
 
             {" · "}
 
@@ -1876,6 +1478,7 @@ export default function CrossSourceCompare({
               target="_blank"
 
               rel="noopener noreferrer"
+
             >
 
               Rates By Exchange Rate API
@@ -1883,15 +1486,18 @@ export default function CrossSourceCompare({
             </a>
 
           </p>
+
         )}
 
 
-// =========================================
+        {/* 消費者個人需求 */}
 
         <label className="compare-need">
 
           <b>
+
             你最在意的需求（選填）
+
           </b>
 
           <textarea
@@ -1911,12 +1517,17 @@ export default function CrossSourceCompare({
               setResult(null);
 
               setError("");
+
             }}
 
             placeholder="例如：容易乾燥、想要自然妝感、預算 NT$300、希望清爽不厚重…"
+
           />
 
         </label>
+
+
+        {/* 開始 AI 比較 */}
 
         <button
 
@@ -1933,19 +1544,19 @@ export default function CrossSourceCompare({
             products.length < 2 ||
 
             products.length > 3
+
           }
 
           onClick={analyze}
+
         >
 
           {loading
 
-            ? <Loader2
-                className="spin"
-                size={18}
-              />
+            ? <Loader2 className="spin" size={18} />
 
             : <Scale size={18} />
+
           }
 
           {loading
@@ -1953,6 +1564,7 @@ export default function CrossSourceCompare({
             ? "AI 正在整合比較..."
 
             : "開始 AI 比較"
+
           }
 
         </button>
@@ -1964,51 +1576,121 @@ export default function CrossSourceCompare({
             {error}
 
           </p>
+
         )}
+
+
+        {/* AI 比較結果 */}
 
         {result && (
 
           <div className="ai-result">
 
 
-            <h4>
-              整體商品比較摘要
-            </h4>
+            {/* 整體商品比較摘要 */}
+
+            <h4>整體商品比較摘要</h4>
 
             <p>
-
               {text(result.overview)}
-
             </p>
 
 
-            <h4>
-              核心差異比較
-            </h4>
+            {/* 成分與商品特色差異 */}
 
-            <DifferenceTable
+            <h4>主要成分與商品特色差異</h4>
 
+            <p>
+              {text(result.ingredient_comparison)}
+            </p>
+
+            <ComparisonPriceTakeaway
               products={products}
-
-              result={result}
             />
 
 
+            {/* 個別商品分析 */}
+
+            <h4>個別商品分析與適用建議</h4>
+
+            <div className="compare-grid">
+
+              {records(result.products).map((p, i) => {
+
+                const item = products.find(
+                  x => x.id === p.product_id
+                );
+
+                return (
+
+                  <article className="panel" key={i}>
+
+                    <h3>
+                      {nameFor(p.product_id)}
+                    </h3>
+
+
+                    {/* 價格與容量 */}
+
+                    <h4>價格與容量分析</h4>
+
+                    {item && (
+                      <PriceDetails item={item} />
+                    )}
+
+
+                    {/* 商品優勢 */}
+
+                    <h4>商品優勢</h4>
+
+                    <TextList value={p.strengths} />
+
+
+                    {/* 商品限制 */}
+
+                    <h4>商品限制與不適用情況</h4>
+
+                    <TextList value={p.limitations} />
+
+
+                    {/* 適合對象 */}
+
+                    <h4>
+
+                      {
+
+                        suitabilityTitle(
+                          item?.category || ""
+                        )
+
+                      }
+
+                    </h4>
+
+                    <TextList value={p.suitable_for} />
+
+
+                    {/* 使用提醒 */}
+
+                    <h4>使用提醒</h4>
+
+                    <TextList value={p.usage_notes} />
+
+                  </article>
+
+                );
+
+              })}
+
+            </div>
+
+
+            {/* 不同需求的優先選購建議 */}
+
             <h4>
-              主要成分與商品特色差異
-            </h4>
 
-            <p>
+              不同需求的優先選購建議
 
-              {text(
-                result.ingredient_comparison
-              )}
-
-            </p>
-
-
-            <h4>
-              你適合選哪一款？
             </h4>
 
             {records(result.recommendations)
@@ -2024,6 +1706,7 @@ export default function CrossSourceCompare({
                   text(r.reason) &&
 
                   text(r.scenario)
+
               )
 
               .map((r, i) => (
@@ -2033,172 +1716,127 @@ export default function CrossSourceCompare({
                   className="explain"
 
                   key={i}
+
+                  style={{
+                    padding: "16px 18px"
+                  }}
+
                 >
 
                   <b>
+
                     {text(r.scenario)}
+
                   </b>
 
-                  <h4>
+                  <p
 
-                    {nameFor(r.product_id)}
+                    style={{
 
-                  </h4>
+                      fontSize: "14px",
+
+                      color: "#526d57",
+
+                      margin: "10px 0 8px"
+
+                    }}
+
+                  >
+
+                    <strong>
+
+                      優先選擇：{nameFor(r.product_id)}
+
+                    </strong>
+
+                  </p>
 
                   <p>
+
+                    <b>推薦理由：</b>
 
                     {text(r.reason)}
 
                   </p>
 
+                  {text(r.tradeoff) && (
+
+                    <p>
+
+                      <b>選購取捨：</b>
+
+                      {text(r.tradeoff)}
+
+                    </p>
+
+                  )}
+
                 </div>
+
               ))}
 
-            {!records(result.recommendations)
 
-              .some(
+            {!records(result.recommendations).some(
 
-                r =>
+              r =>
 
-                  products.some(
-                    p => p.id === r.product_id
-                  ) &&
+                products.some(
+                  p => p.id === r.product_id
+                ) &&
 
-                  text(r.reason) &&
+                text(r.reason) &&
 
-                  text(r.scenario)
-              ) && (
+                text(r.scenario)
 
-                <p className="hint">
+            ) && (
 
-                  現有資料不足以可靠推薦特定商品；
-                  請以比較表中的已知差異及待確認資訊判斷。
+              <p className="hint">
 
-                </p>
-              )}
+                目前未能可靠判定特定需求的優先商品，
+                請參考上方個別分析。
 
+              </p>
 
-            <h4>
-              個別商品分析與適用建議
-            </h4>
-
-            <div className="compare-grid">
-
-              {records(result.products).map(
-
-                (p, i) => {
-
-                  const item = products.find(
-
-                    x => x.id === p.product_id
-                  );
-
-                  return (
-
-                    <article
-
-                      className="panel"
-
-                      key={i}
-                    >
-
-                      <h3>
-
-                        {nameFor(p.product_id)}
-
-                      </h3>
+            )}
 
 
-                      <h4>
-                        價格與容量分析
-                      </h4>
+            {/* 無法可靠排名的需求 */}
 
-                      {item && (
+            {list(result.unresolved_decisions).length > 0 && (
 
-                        <PriceDetails item={item} />
+              <div
 
-                      )}
+                className="explain"
 
+                style={{
+                  padding: "12px 16px"
+                }}
 
-                      <h4>
-                        商品優勢
-                      </h4>
+              >
 
-                      <TextList
+                <b>
 
-                        value={p.strengths}
+                  以下需求仍需確認，暫不判定優先款
 
-                      />
+                </b>
 
+                <TextList
 
-                      <h4>
-                        商品限制與不適用情況
-                      </h4>
+                  value={result.unresolved_decisions}
 
-                      <TextList
+                />
 
-                        value={p.limitations}
+              </div>
 
-                      />
+            )}
 
 
-                      <h4>
-
-                        {suitabilityTitle(
-
-                          item?.category || ""
-                        )}
-
-                      </h4>
-
-                      <TextList
-
-                        value={p.suitable_for}
-
-                      />
-
-
-                      <h4>
-                        使用提醒
-                      </h4>
-
-                      <TextList
-
-                        value={p.usage_notes}
-
-                      />
-
-
-                      <h4>
-                        選購前需確認的資訊
-                      </h4>
-
-                      <TextList
-
-                        value={[
-
-                          ...new Set([
-
-                            ...list(p.data_gaps),
-
-                            ...list(
-                              item?.missing_information
-                            )
-                          ])
-                        ]}
-
-                      />
-
-                    </article>
-                  );
-                }
-              )}
-
-            </div>
-
+            {/* AI 綜合選購建議 */}
 
             <h4>
+
               AI 綜合選購建議
+
             </h4>
 
             <p>
@@ -2207,6 +1845,74 @@ export default function CrossSourceCompare({
 
             </p>
 
+
+            {/* 集中顯示需要確認的資訊 */}
+
+            <details
+
+              style={{
+
+                margin: "16px 0",
+
+                color: "#69766a",
+
+                fontSize: "12px"
+
+              }}
+
+            >
+
+              <summary style={{ cursor: "pointer" }}>
+
+                選購前需確認的資訊
+
+              </summary>
+
+              {records(result.products).map(p => {
+
+                const item = products.find(
+                  x => x.id === p.product_id
+                );
+
+                const gaps = [
+
+                  ...new Set([
+
+                    ...list(p.data_gaps),
+
+                    ...list(item?.missing_information)
+
+                  ])
+
+                ];
+
+                return gaps.length > 0 ? (
+
+                  <div key={text(p.product_id)}>
+
+                    <p>
+
+                      <b>
+
+                        {nameFor(p.product_id)}
+
+                      </b>
+
+                    </p>
+
+                    <TextList value={gaps} />
+
+                  </div>
+
+                ) : null;
+
+              })}
+
+            </details>
+
+
+            {/* 分析聲明 */}
+
             <p className="hint">
 
               {text(result.disclaimer)}
@@ -2214,10 +1920,13 @@ export default function CrossSourceCompare({
             </p>
 
           </div>
+
         )}
 
       </article>
 
     </section>
+
   );
+
 }
