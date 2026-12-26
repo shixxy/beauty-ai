@@ -1,4 +1,7 @@
-import { ExternalCompareButton } from "./CrossSourceCompare";import CurrencyEstimate from "./CurrencyEstimate";import { useState } from "react";
+import { ExternalCompareButton } from "./CrossSourceCompare";
+import CurrencyEstimate from "./CurrencyEstimate";
+import { useState } from "react";
+
 import {
   Globe,
   Link2,
@@ -8,82 +11,306 @@ import {
   Camera,
   ExternalLink
 } from "lucide-react";
-import { callBeautyAI, hasSupabase } from "./lib";
 
-type Result = Record<string, unknown>;
+import {
+  supabase,
+  hasSupabase
+} from "./lib";
 
-const text = (v: unknown): string =>
-  typeof v === "string" ? v.trim() : "";
+type Data = Record<string, unknown>;
 
-function isRecord(v: unknown): v is Result {
-  return !!v && typeof v === "object" && !Array.isArray(v);
-}
+const text = (v: unknown) =>
+  typeof v === "string"
+    ? v.trim()
+    : "";
 
-const records = (v: unknown): Result[] =>
-  Array.isArray(v) ? v.filter(isRecord) : [];
+const isRecord = (
+  v: unknown
+): v is Data =>
+  !!v &&
+  typeof v === "object" &&
+  !Array.isArray(v);
 
-const list = (v: unknown): string[] =>
+const list = (
+  v: unknown
+): string[] =>
+
   Array.isArray(v)
-    ? v.filter((x): x is string => typeof x === "string")
+
+    ? v.filter(
+        (x): x is string =>
+          typeof x === "string" &&
+          !!x.trim()
+      )
+
     : [];
 
-function TextList({ value }: { value: unknown }) {
+const records = (
+  v: unknown
+): Data[] =>
+
+  Array.isArray(v)
+
+    ? v.filter(isRecord)
+
+    : [];
+
+function TextList({
+  value
+}: {
+  value: unknown
+}) {
+
   const items = list(value);
 
-  return items.length ? (
-    <ul>
-      {items.map((x, i) => <li key={i}>{x}</li>)}
-    </ul>
-  ) : (
-    <p className="muted">未提供相關資訊。</p>
-  );
+  return items.length
+
+    ? (
+        <ul>
+          {items.map((x, i) => (
+            <li key={i}>{x}</li>
+          ))}
+        </ul>
+      )
+
+    : (
+        <p className="muted">
+          尚未取得相關資訊。
+        </p>
+      );
 }
 
-function safeSource(value: unknown) {
+function safeSource(
+  value: unknown
+) {
+
   try {
-    const url = new URL(text(value));
+
+    const u = new URL(
+      text(value)
+    );
 
     return (
-      url.protocol === "https:" &&
-      url.hostname === "global.oliveyoung.com" &&
-      !url.username &&
-      !url.password &&
-      !url.port
-    ) ? url.toString() : "";
+
+      u.protocol === "https:" &&
+
+      u.hostname ===
+        "global.oliveyoung.com" &&
+
+      !u.username &&
+      !u.password &&
+      !u.port
+
+    ) ? u.toString() : "";
 
   } catch {
     return "";
   }
 }
 
+// 保留既有跨來源比較功能。
+// 原價與優惠價分開，不直接混合比較。
+
+function comparisonProduct(
+  p: Data,
+  manual: boolean
+): Data {
+
+  const original = text(
+    p.original_price
+  );
+
+  const sale = text(
+    p.sale_price
+  );
+
+  const listed = text(
+    p.listed_price
+  );
+
+  return {
+
+    ...p,
+
+    original_price: original,
+
+    sale_price: "",
+
+    price_amount: original
+      ? p.price_amount
+      : null,
+
+    features: [
+
+      ...list(p.features),
+
+      ...list(
+        p.specifications
+      ).map(
+        x => "商品規格：" + x
+      ),
+
+      ...(
+        text(p.variant_label)
+
+          ? [
+              "對應選項：" +
+              text(p.variant_label)
+            ]
+
+          : []
+      ),
+
+      ...(
+        sale
+
+          ? [
+              "辨識優惠價：" +
+              sale +
+              "；原價比較不採用此優惠價。"
+            ]
+
+          : []
+      ),
+
+      ...(
+        listed
+
+          ? [
+              "頁面標價：" +
+              listed +
+              "；原價未確認時不列入原價比較。"
+            ]
+
+          : []
+      ),
+
+      ...(
+        text(p.price_note)
+          ? [text(p.price_note)]
+          : []
+      ),
+
+      ...(
+        text(p.ingredient_scope)
+
+          ? [
+              "成分資料範圍：" +
+              text(p.ingredient_scope)
+            ]
+
+          : []
+      ),
+
+      ...(
+        manual
+
+          ? [
+              "資料為使用者貼上的商品頁面文字，未獨立核對官網。"
+            ]
+
+          : []
+      ),
+
+    ],
+
+    missing_information: [
+
+      ...list(
+        p.missing_information
+      ),
+
+      ...(
+        !original
+
+          ? [
+              "商品原價尚未確認，不能進行原價排名"
+            ]
+
+          : []
+      ),
+
+      ...(
+        p.price_size_match !== true ||
+        manual
+
+          ? [
+              "價格與容量是否對應同一商品選項尚待確認"
+            ]
+
+          : []
+      ),
+
+    ],
+
+  };
+}
+
 export default function UrlAnalysis({
+
   onScreenshot
+
 }: {
+
   onScreenshot: () => void
+
 }) {
 
-  const [url, setUrl] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [result, setResult] = useState<Result | null>(null);
+  const [url, setUrl] =
+    useState("");
 
-  const rawProduct = result?.product;
-  const product = isRecord(rawProduct) ? rawProduct : null;
+  const [pageText, setPageText] =
+    useState("");
 
-  const source = safeSource(result?.source_url);
+  const [loading, setLoading] =
+    useState(false);
 
-  const analyzedAt = text(result?.analyzed_at);
+  const [error, setError] =
+    useState("");
+
+  const [result, setResult] =
+    useState<Data | null>(null);
+
+  const product =
+
+    isRecord(result?.product)
+
+      ? result.product
+
+      : null;
+
+  const source = safeSource(
+    result?.source_url
+  );
+
+  const manual =
+    result?.source_kind === "manual";
+
+  const analyzedAt = text(
+    result?.analyzed_at
+  );
 
   const analyzedTime =
-    analyzedAt && Number.isFinite(Date.parse(analyzedAt))
-      ? new Date(analyzedAt).toLocaleString("zh-TW", {
-          timeZone: "Asia/Taipei"
+
+    analyzedAt &&
+    Number.isFinite(
+      Date.parse(analyzedAt)
+    )
+
+      ? new Date(
+          analyzedAt
+        ).toLocaleString("zh-TW", {
+          timeZone: "Asia/Taipei",
         })
+
       : "";
 
   async function analyzeUrl() {
 
-    if (!url.trim() || loading) return;
+    if (
+      !url.trim() ||
+      loading
+    ) return;
 
     setLoading(true);
     setError("");
@@ -91,26 +318,73 @@ export default function UrlAnalysis({
 
     try {
 
-      const data = await callBeautyAI(
-        "analyze_url",
-        { url: url.trim() }
+      if (!supabase) {
+
+        throw new Error(
+          "尚未設定 Supabase。"
+        );
+      }
+
+      const {
+        data: { session }
+      } = await supabase.auth.getSession();
+
+      const token =
+        session?.access_token;
+
+      const {
+        data,
+        error
+      } = await supabase.functions.invoke(
+
+        "beauty-ai-url",
+
+        {
+
+          body: {
+
+            url: url.trim(),
+
+            page_text:
+              pageText.trim(),
+
+          },
+
+          headers: token
+
+            ? {
+                Authorization:
+                  "Bearer " + token,
+              }
+
+            : undefined,
+
+        }
       );
 
-      if (!isRecord(data)) {
-        throw new Error("AI 回傳的分析格式不正確。");
+      if (error) {
+        throw new Error(error.message);
       }
 
-      if (data.ok !== true) {
-        setError(
-          text(data.message) ||
-          "目前無法讀取商品頁面。"
+      if (
+
+        !isRecord(data) ||
+
+        data.ok !== true ||
+
+        !isRecord(data.product)
+
+      ) {
+
+        throw new Error(
+
+          isRecord(data)
+
+            ? text(data.message) ||
+              "未取得有效商品資訊。"
+
+            : "AI 回傳格式不正確。"
         );
-
-        return;
-      }
-
-      if (!isRecord(data.product)) {
-        throw new Error("未取得有效商品資訊。");
       }
 
       setResult(data);
@@ -118,17 +392,57 @@ export default function UrlAnalysis({
     } catch (e) {
 
       setError(
+
         e instanceof Error
+
           ? e.message
-          : "商品網址分析失敗，請稍後再試。"
+
+          : "商品網址辨識失敗，請稍後再試。"
       );
 
     } finally {
+
       setLoading(false);
     }
   }
 
+  const original = text(
+    product?.original_price
+  );
+
+  const sale = text(
+    product?.sale_price
+  );
+
+  const listed = text(
+    product?.listed_price
+  );
+
+  const currency = text(
+    product?.currency
+  );
+
+  const formatPrice = (
+    v: string
+  ) =>
+
+    v
+      .replace(/^TWD\s+/, "NT$")
+      .replace(/^USD\s+/, "US$");
+
+  const size =
+
+    typeof product?.size === "number" &&
+    product.size > 0
+
+      ? product.size +
+        " " +
+        text(product.size_unit)
+
+      : "";
+
   return (
+
     <section className="section">
 
       <span className="eyebrow">
@@ -138,9 +452,8 @@ export default function UrlAnalysis({
       <h2>AI 商品網址辨識</h2>
 
       <p className="muted">
-        不需要自行翻譯商品頁面，
         貼上國外美妝商品網址，
-        讓 AI 幫你整理商品資訊。
+        讓 AI 翻譯並整理商品資訊。
       </p>
 
       <div className="two-col">
@@ -148,8 +461,11 @@ export default function UrlAnalysis({
         <article className="panel">
 
           <div className="panel-title">
+
             <Globe size={22} />
+
             <h3>輸入商品網址</h3>
+
           </div>
 
           <p>
@@ -157,12 +473,17 @@ export default function UrlAnalysis({
             公開商品介紹頁面。
           </p>
 
-          <form onSubmit={e => {
-            e.preventDefault();
-            analyzeUrl();
-          }}>
+          <form
+
+            onSubmit={e => {
+              e.preventDefault();
+              analyzeUrl();
+            }}
+
+          >
 
             <div className="searchbar">
+
               <Link2 size={18} />
 
               <input
@@ -171,9 +492,15 @@ export default function UrlAnalysis({
                 value={url}
                 disabled={loading}
                 placeholder="請貼上完整商品網址..."
+
                 onChange={e => {
+
                   setUrl(e.target.value);
+
+                  setPageText("");
+
                   setError("");
+
                   setResult(null);
                 }}
               />
@@ -181,64 +508,155 @@ export default function UrlAnalysis({
             </div>
 
             <p className="hint">
-              請開啟想要分析的商品介紹頁面，
-              複製瀏覽器上方的完整網址。
+              請複製個別商品介紹頁面的完整網址。
             </p>
 
-            <button
-              type="submit"
-              className="primary"
-              disabled={!url.trim() || loading || !hasSupabase}
-            >
+            <details>
 
-              {loading
-                ? <Loader2 className="spin" size={18} />
-                : <Sparkles size={18} />}
+              <summary>
+                補充商品頁面文字（選填）
+              </summary>
 
-              {loading
-                ? "AI 正在讀取商品頁面..."
-                : "開始 AI 網址辨識"}
+              <p className="hint">
+                若官網資料未完整讀取，
+                可將同一商品的價格、選項、
+                規格、成分及使用說明複製到此處。
+                填寫後將依你提供的文字分析，
+                而非即時核對官網。
+              </p>
 
-            </button>
+              <textarea
+
+                aria-label="補充商品頁面文字"
+
+                rows={6}
+
+                maxLength={24000}
+
+                style={{
+                  width: "100%",
+                  boxSizing: "border-box",
+                  padding: 12,
+                  borderRadius: 10,
+                  border: "1px solid #d9ded5",
+                }}
+
+                value={pageText}
+
+                disabled={loading}
+
+                onChange={e => {
+
+                  setPageText(e.target.value);
+
+                  setError("");
+
+                  setResult(null);
+                }}
+
+                placeholder="請貼上同一商品及所選規格的公開頁面文字..."
+
+              />
+
+            </details>
+
+            <p>
+
+              <button
+
+                type="submit"
+
+                className="primary"
+
+                disabled={
+                  !url.trim() ||
+                  loading ||
+                  !hasSupabase
+                }
+
+              >
+
+                {loading
+
+                  ? (
+                      <Loader2
+                        className="spin"
+                        size={18}
+                      />
+                    )
+
+                  : (
+                      <Sparkles size={18} />
+                    )
+                }
+
+                {loading
+
+                  ? "AI 正在整理商品資訊..."
+
+                  : "開始 AI 網址辨識"
+                }
+
+              </button>
+
+            </p>
 
           </form>
 
           <p>
+
             <a
               href="https://global.oliveyoung.com/"
               target="_blank"
               rel="noopener noreferrer"
             >
+
               前往 OLIVE YOUNG Global
+
               <ExternalLink size={14} />
+
             </a>
+
           </p>
 
           {error && (
+
             <div className="explain">
 
               <p className="error">
-                <AlertCircle size={16} /> {error}
+
+                <AlertCircle size={16} />
+
+                {error}
+
               </p>
 
               <p>
-                如果商品頁面無法讀取，
-                也可以使用 AI 截圖辨識。
+                也可使用上方補充文字功能，
+                或改用截圖辨識。
               </p>
 
               <button
+
                 className="secondary"
+
                 onClick={onScreenshot}
+
               >
-                <Camera size={16} /> 改用截圖辨識
+
+                <Camera size={16} />
+
+                改用截圖辨識
+
               </button>
 
             </div>
+
           )}
 
           <p className="hint">
-            僅分析公開商品資訊。
-            請勿輸入含有帳號或個人資料的私人網址。
+            僅分析公開商品資訊，
+            請勿貼上帳號、訂單或個人資料。
           </p>
 
         </article>
@@ -246,28 +664,44 @@ export default function UrlAnalysis({
         <article className="panel ai-panel">
 
           <div className="panel-title">
+
             <Sparkles size={20} />
+
             <h3>AI 商品分析結果</h3>
+
           </div>
 
           {!product && (
+
             <p className="muted">
+
               {loading
-                ? "正在讀取商品頁面並整理資訊，請耐心等候。"
-                : "成功讀取商品網址後，商品分析結果將顯示於此。"}
+
+                ? "正在讀取並整理商品資訊，請耐心等候。"
+
+                : "成功辨識後，商品資訊將顯示於此。"
+              }
+
             </p>
+
           )}
 
           {product && (
+
             <div className="ai-result">
 
               <span className="eyebrow">
-                {text(product.brand) || "品牌未提供"}
+
+                {text(product.brand) ||
+                  "品牌尚未確認"}
+
               </span>
 
               <h2>
+
                 {text(product.translated_name) ||
                   text(product.name)}
+
               </h2>
 
               <p className="muted">
@@ -281,125 +715,403 @@ export default function UrlAnalysis({
               <div className="tag-row">
 
                 {text(product.category) && (
+
                   <span className="tag">
                     {text(product.category)}
                   </span>
+
                 )}
 
                 {text(product.country) && (
+
                   <span className="tag">
                     {text(product.country)}
                   </span>
+
+                )}
+
+                {manual && (
+
+                  <span className="tag">
+                    使用者補充資料
+                  </span>
+
                 )}
 
               </div>
 
               <ExternalCompareButton
-  product={product}
-  source="url"
-  sourceUrl={source}
-/>
 
-<h3>商品價格</h3>
-              <p>原價：{text(product.original_price) || "未提供"}</p>
+                product={
+                  comparisonProduct(
+                    product,
+                    manual
+                  )
+                }
 
-              <p className="price">
-                促銷價：{text(product.sale_price) || "未提供"}
+                source="url"
+
+                sourceUrl={source}
+
+              />
+
+              <p className="hint">
+                跨來源比較優先採商品原價；
+                優惠價另列，
+                避免原價與促銷價直接比較。
               </p>
+
+              <h3>商品價格</h3>
 
               <p>
-                幣別：{text(product.currency) || "未確認"}
+
+                商品原價：
+
+                <b>
+
+                  {original
+
+                    ? formatPrice(original)
+
+                    : "尚未確認"
+                  }
+
+                </b>
+
               </p>
 
-              <CurrencyEstimate product={product} />
+              {sale && (
 
-<h3>容量與規格</h3>
+                <p className="price">
+
+                  活動優惠價：
+
+                  {formatPrice(sale)}
+
+                </p>
+
+              )}
+
+              {listed && (
+
+                <p>
+
+                  頁面標價：
+
+                  {formatPrice(listed)}
+
+                  （價格類型未確認）
+
+                </p>
+
+              )}
+
               <p>
-                {typeof product.size === "number"
-                  ? `${product.size} ${text(product.size_unit) || "單位未提供"}`
-                  : "未提供"}
+
+                幣別：
+
+                {currency || "尚未確認"}
+
               </p>
 
-              {!!list(product.specifications).length && (
-                <TextList value={product.specifications} />
+              {text(product.price_note) && (
+
+                <p>
+                  {text(product.price_note)}
+                </p>
+
+              )}
+
+              {text(product.variant_label) && (
+
+                <p>
+
+                  對應選項：
+
+                  {text(product.variant_label)}
+
+                </p>
+
+              )}
+
+              <p className="hint">
+                商品價格可能隨選項、
+                地區及活動變動。
+              </p>
+
+              <CurrencyEstimate
+
+                product={{
+
+                  ...product,
+
+                  sale_price:
+
+                    sale ||
+
+                    (
+                      !original
+                        ? listed
+                        : ""
+                    ),
+
+                  size:
+
+                    product.price_size_match === true
+
+                      ? product.size
+
+                      : null,
+
+                  size_unit:
+
+                    product.price_size_match === true
+
+                      ? product.size_unit
+
+                      : "",
+
+                }}
+
+              />
+
+              <h3>容量與規格</h3>
+
+              {size && (
+
+                <p>
+                  <b>{size}</b>
+                </p>
+
+              )}
+
+              {list(product.specifications).length > 0
+
+                ? (
+                    <TextList
+                      value={product.specifications}
+                    />
+                  )
+
+                : !size && (
+
+                    <p className="muted">
+                      尚未取得明確容量或規格。
+                    </p>
+
+                  )
+              }
+
+              {product.price_size_match !== true && (
+
+                <p className="hint">
+                  尚未確認價格與同一商品規格的對應關係，
+                  暫不計算單位價格。
+                </p>
+
               )}
 
               <h3>中文商品介紹</h3>
 
               <p>
+
                 {text(product.description) ||
-                  "未取得商品描述。"}
+
+                  "尚未取得商品介紹。"}
+
               </p>
 
               <h3>商品特色</h3>
 
-              <TextList value={product.features} />
+              <TextList
+                value={product.features}
+              />
 
               <h3>主要成分</h3>
 
-              {list(product.ingredients).length ? (
-                <div className="tag-row">
+              {list(product.ingredients).length > 0
 
-                  {list(product.ingredients).map((x, i) => (
-                    <span className="tag" key={i}>
-                      {x}
-                    </span>
-                  ))}
+                ? (
 
-                </div>
-              ) : (
-                <p>未取得完整成分資訊。</p>
+                    <div className="tag-row">
+
+                      {list(product.ingredients).map(
+                        (x, i) => (
+
+                          <span
+                            className="tag"
+                            key={i}
+                          >
+
+                            {x}
+
+                          </span>
+
+                        )
+                      )}
+
+                    </div>
+
+                  )
+
+                : (
+
+                    <p className="muted">
+                      尚未取得可辨識的成分資料。
+                    </p>
+
+                  )
+              }
+
+              {text(product.ingredient_scope) && (
+
+                <p className="hint">
+
+                  {text(
+                    product.ingredient_scope
+                  )}
+
+                </p>
+
               )}
 
               <h3>AI 成分解析</h3>
 
-              {records(product.ingredient_explanations).map((x, i) => (
-                <div className="explain" key={i}>
+              {records(
+                product.ingredient_explanations
+              ).length > 0
 
-                  <b>{text(x.name)}</b>
+                ? records(
+                    product.ingredient_explanations
+                  ).map((x, i) => (
 
-                  <p>{text(x.purpose)}</p>
+                    <div
+                      className="explain"
+                      key={i}
+                    >
 
-                  <small>{text(x.caveat)}</small>
+                      <b>{text(x.name)}</b>
 
-                </div>
-              ))}
+                      <p>{text(x.purpose)}</p>
+
+                      {text(x.caveat) && (
+
+                        <small>
+                          {text(x.caveat)}
+                        </small>
+
+                      )}
+
+                    </div>
+
+                  ))
+
+                : (
+
+                    <p className="muted">
+                      取得成分資料後才能進一步解析。
+                    </p>
+
+                  )
+              }
+
+              <h3>適合的保養與使用需求</h3>
+
+              <TextList
+                value={product.suitability}
+              />
+
+              <h3>商品限制與選購注意</h3>
+
+              <TextList
+                value={product.limitations}
+              />
 
               <h3>使用方式與提醒</h3>
 
-              <TextList value={product.usage_notes} />
+              <TextList
+                value={product.usage_notes}
+              />
 
-              <h3>尚缺少的商品資訊</h3>
+              <h3>選購前需確認的資訊</h3>
 
-              <TextList value={product.missing_information} />
+              {list(
+                product.missing_information
+              ).length > 0
+
+                ? (
+
+                    <TextList
+                      value={
+                        product.missing_information
+                      }
+                    />
+
+                  )
+
+                : (
+
+                    <p className="muted">
+                      目前已取得主要辨識欄位，
+                      仍請核對商品標示。
+                    </p>
+
+                  )
+              }
 
               <h3>商品資料來源</h3>
 
+              <p className="hint">
+
+                {manual
+
+                  ? "依使用者提供的商品頁面文字整理，未獨立核實官網。"
+
+                  : "依 OLIVE YOUNG Global 商品頁面可讀取內容整理。"
+                }
+
+              </p>
+
               {source && (
+
                 <p>
+
                   <a
                     href={source}
                     target="_blank"
                     rel="noopener noreferrer"
                   >
+
                     查看原始商品頁面
+
                     <ExternalLink size={14} />
+
                   </a>
+
                 </p>
+
               )}
 
               {analyzedTime && (
+
                 <p className="muted">
-                  AI 分析時間：{analyzedTime}
+
+                  AI 分析時間：
+
+                  {analyzedTime}
+
                 </p>
+
               )}
 
               <p className="hint">
-                {text(result?.disclaimer) ||
-                  "商品價格及資訊可能變動，請以實際商品頁面為準。"}
+
+                {text(result?.disclaimer)}
+
               </p>
 
             </div>
+
           )}
 
         </article>
