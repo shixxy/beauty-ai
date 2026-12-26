@@ -47,16 +47,125 @@ function productName(p: Result) {
 }
 
 function productPrice(p: Result) {
-  return text(p.original_price) ||
+  const mainPrice =
+    text(p.original_price) ||
     (typeof p.price_amount === "number"
       ? `${text(p.currency) || "幣別未提供"} ${p.price_amount}`
-      : "未提供");
+      : "");
+
+  const priceKind = text(p.price_kind);
+  const promotionPrice = text(p.promotion_price);
+  const promotionNote = text(p.promotion_note);
+
+  return (
+    <>
+      {priceKind === "sale" ? (
+        <span style={{ display: "block" }}>
+          商品原價：截圖未顯示
+        </span>
+      ) : (
+        <span style={{ display: "block" }}>
+          {priceKind === "original"
+            ? "商品原價："
+            : priceKind === "listed"
+              ? "截圖標示價格："
+              : ""}
+          {mainPrice || "一般售價未能確認"}
+        </span>
+      )}
+
+      {(promotionPrice ||
+        (priceKind === "sale" && mainPrice)) && (
+        <span
+          style={{
+            display: "block",
+            marginTop: 8,
+            color: "#56745E",
+            fontWeight: 600
+          }}
+        >
+          活動優惠價：
+          {promotionPrice || mainPrice}
+        </span>
+      )}
+
+      {promotionNote && (
+        <span
+          style={{
+            display: "block",
+            marginTop: 8,
+            fontSize: "0.9em",
+            fontWeight: 400
+          }}
+        >
+          {promotionNote}
+        </span>
+      )}
+
+      {(promotionPrice ||
+        promotionNote ||
+        priceKind === "sale") && (
+        <span
+          className="muted"
+          style={{
+            display: "block",
+            marginTop: 8,
+            fontSize: "0.8em",
+            fontWeight: 400
+          }}
+        >
+          優惠資訊依截圖顯示，實際金額以結帳頁面為準。
+        </span>
+      )}
+    </>
+  );
 }
 
 function productSize(p: Result) {
-  return typeof p.size === "number"
-    ? `${p.size} ${text(p.size_unit) || "單位未提供"}`
-    : "未提供";
+  const size = p.size;
+  const unit = text(p.size_unit);
+
+  const hasSize =
+    typeof size === "number" &&
+    Number.isFinite(size) &&
+    size > 0 &&
+    !!unit;
+
+  const details = [
+    ...new Set(
+      list(p.size_details)
+        .map(item => item.trim())
+        .filter(Boolean)
+    )
+  ];
+
+  return (
+    <>
+      {hasSize && (
+        <span style={{ display: "block" }}>
+          {size} {unit}
+        </span>
+      )}
+
+      {details.map((item, i) => (
+        <span
+          key={i}
+          style={{
+            display: "block",
+            marginTop: 8
+          }}
+        >
+          {item}
+        </span>
+      ))}
+
+      {!hasSize && details.length === 0 && (
+        <span>
+          截圖未提供明確容量或規格。
+        </span>
+      )}
+    </>
+  );
 }
 
 export default function ScreenshotAnalysis() {
